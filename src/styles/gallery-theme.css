@@ -1,0 +1,102 @@
+/* Shared surfaces for the gallery, management pages and teleported dialogs. */
+html {
+  color-scheme: light;
+  --surface: #f5f6f8;
+  --card: #fff;
+  --bar: #ffffffef;
+  --inset: #f1f2f5;
+  --hover: #e6e8ed;
+  --stroke: #d9dce4;
+  --ink: #202127;
+  --secondary: #565966;
+  --accent: #aa3052;
+  --tint: #fce7ee;
+  --action: #a52f50;
+  --on-action: #fff;
+}
+html.dark {
+  color-scheme: dark;
+  --surface: #151517;
+  --card: #202024;
+  --bar: #1c1c1ef5;
+  --inset: #29292f;
+  --hover: #383840;
+  --stroke: #414149;
+  --ink: #f3f3f6;
+  --secondary: #bfc0cc;
+  --accent: #ffa2b6;
+  --tint: #452b35;
+  --action: #ffa2b6;
+  --on-action: #29101a;
+}
+html body .ey-ui.photo-page {
+  --paper: var(--surface);
+  --panel: var(--card);
+  --line: var(--stroke);
+  --ink: inherit;
+  --hint: var(--secondary);
+  --soft: var(--tint);
+  --violet: var(--accent);
+}
+html body :is(.studio-admin.container,.photo-page,.el-dialog,.el-drawer,.el-message-box) {
+  --studio-bg:var(--surface);
+  --studio-panel:var(--card);
+  --studio-text:var(--ink);
+  --studio-line:var(--stroke);
+  --studio-muted:var(--secondary);
+  --el-text-color-primary:var(--ink);
+  --el-text-color-regular:var(--ink);
+  --el-text-color-secondary:var(--secondary);
+  --el-text-color-placeholder:var(--secondary);
+  --el-fill-color-blank:var(--card);
+  --el-fill-color-light:var(--inset);
+  --el-fill-color-lighter:var(--inset);
+  --el-bg-color:var(--card);
+  --el-bg-color-overlay:var(--card);
+  --el-border-color:var(--stroke);
+  --el-border-color-light:var(--stroke);
+  --el-border-color-lighter:var(--stroke);
+  --el-color-primary:var(--accent);
+  --el-color-primary-light-9:var(--tint);
+  --glass-bg:var(--card);
+  --glass-border:var(--stroke);
+  --primary-color:var(--accent);
+}
+html body .photo-page .photo-bar {background:var(--bar);color:var(--ink);border-color:var(--stroke)}
+html body .photo-bar .camera {overflow:hidden;padding:0;flex:none}
+html body .photo-bar .camera img {display:block;width:100%;height:100%;object-fit:cover;opacity:1}
+html body .photo-page .photo-bar :is(.social a,.layouts button,button,.toggle-dark-button,.admin-header-control) {color:var(--secondary)}
+html body .photo-page .photo-bar :is(button:hover,button[aria-pressed=true],.studio-active,.camera,.add-photo) {background:var(--hover);color:var(--ink)}
+html body .studio-admin .upload-here,.cloud-add {
+  box-sizing:border-box;text-decoration:none;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  background:var(--action);color:var(--on-action);border:1px solid transparent;
+  border-radius:9px;padding:0 12px;height:32px;font:inherit;font-size:13px;font-weight:600;white-space:nowrap
+}
+html body .studio-admin .folder-add {box-sizing:border-box;white-space:nowrap}
+html body .studio-admin .folder-add:hover,.cloud-add:hover {filter:none;box-shadow:0 0 0 3px var(--tint)}
+html body .studio-settings .main-container {padding-bottom:94px;max-width:1440px;text-align:left}
+html body .studio-settings .first-title {font-size:18px;line-height:1.5;letter-spacing:.01em;font-weight:650;margin:0 0 18px;border-color:var(--stroke)}
+html body .studio-settings .first-settings {padding:22px 24px;margin-bottom:18px}
+html body .studio-settings .sidebar-container {background:var(--card);border-right:1px solid var(--stroke);top:51px}
+html body .studio-settings .menu-item {border-radius:9px;height:40px;cursor:pointer;border:none;box-shadow:none}
+html body .studio-settings .menu-item:is(.is-active,:hover) {background:var(--tint)!important;color:var(--accent)!important}
+html body .studio-settings .menu-item.is-active {font-weight:650}
+html body .studio-settings .header-actions {display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+html body .studio-settings .cloud-add {height:36px;border:1px solid var(--stroke);background:var(--card);color:var(--ink);font-size:14px}
+html body .studio-settings .cloud-add:hover {border-color:var(--accent);color:var(--accent)}
+html body .studio-settings .channel-card {background:var(--card);border:1px solid var(--stroke);box-shadow:none;border-radius:12px}
+html body .studio-settings .channel-card .card-glow {display:none}
+html body .studio-settings :is(.channel-name,.menu-text,.group-title,.el-form-item__label) {color:inherit}
+html body .channel-dialog.el-dialog {width:min(94vw,620px);border-radius:16px;background:var(--card);border:1px solid var(--stroke);color:var(--ink)}
+html body .channel-dialog .el-form-item__label {color:var(--ink);font-weight:500}
+html body :is(.channel-dialog,.studio-settings,.file-detail-dialog) :is(.el-input__wrapper,.el-select__wrapper,.el-textarea__inner) {background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--stroke) inset;border-radius:8px}
+html body :is(.channel-dialog,.studio-settings,.file-detail-dialog) :is(.el-input__wrapper,.el-select__wrapper):focus-within {box-shadow:0 0 0 1px var(--accent) inset}
+html body :is(.studio-admin,.el-dialog) .el-button--primary:not(.is-plain,.is-link,.is-text) {background:var(--action)!important;color:var(--on-action)!important;border-color:var(--action)!important}
+@media(max-width:768px) {
+  html body .studio-settings .first-settings {padding:15px}
+  html body .studio-settings .header-actions {width:100%;gap:7px}
+  html body .studio-settings .cloud-add {flex:1;padding:0 6px}
+  html body .studio-admin .folder-add {padding:0 7px}
+  html body .studio-admin .upload-here span {display:inline}
+}
