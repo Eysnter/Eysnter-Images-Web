@@ -4,7 +4,10 @@ export const edgeOne = !!document.querySelector('meta[name="edgeone-pages"]');
 const partSize = 768 * 1024;
 
 export async function postUpload(axios, options) {
-  if (!edgeOne || options.data.get('file')?.size < partSize) return axios(options);
+  if (!edgeOne) return axios(options);
+  const bytes = ['file', 'preview240', 'preview800', 'preview1600']
+    .reduce((sum, key) => sum + (options.data.get(key)?.size || 0), 0);
+  if (bytes < partSize) return axios(options);
   const request = new Response(options.data);
   const type = request.headers.get('content-type');
   const body = await request.blob();

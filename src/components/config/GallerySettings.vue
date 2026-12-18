@@ -45,6 +45,15 @@
           {{ saving ? '保存中…' : '保存展示设置' }}
         </button>
       </div>
+      <section class="gs-curate" v-if="candidates.length || progress">
+        <h2>照片墙预览图 <small>待处理 {{ candidates.length }} 张</small></h2>
+        <p>浏览器会逐张读取 S3 和 R2 中的旧照片，上传适合不同屏幕的 WebP 副本。会产生流量并占用额外存储，原图与链接保持不变。动图和无需缩小的图片会跳过。</p>
+        <div class="gs-save">
+          <span role="status">{{ progress || '请在处理期间保持此页面打开' }}</span>
+          <button v-if="processing" :disabled="stopping" @click="stopping = true">{{ stopping ? '正在停止…' : '完成当前张后停止' }}</button>
+          <button v-else :disabled="!candidates.length" @click="backfill">补生成预览图</button>
+        </div>
+      </section>
       <section class="gs-curate">
         <h2>
           管理收藏 <small>{{ files.filter((f) => f.favorite).length }} / {{ files.length }}</small>
@@ -67,7 +76,8 @@
             :title="f.name"
             @click="heart(f)"
           >
-            <img :src="src(f.name)" loading="lazy" alt="" /><span>{{ f.name }}</span
+            <img :src="previewUrl(src(f.name), f.metadata?.Preview, 150)" loading="lazy" alt=""
+              @error="fallbackImage($event, src(f.name))" /><span>{{ f.name }}</span
             ><Heart :fill="f.favorite ? 'currentColor' : 'none'" />
           </button>
         </div>
@@ -79,11 +89,13 @@
   </div>
 </template>
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Folder, Images, Heart, EyeOff, Check } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import api from '@/utils/axios';
 import { source } from '../galleryData';
+import { previewUrl, fallbackImage } from '../gallerySources';
+import { attachPreviews } from '@/utils/upload/galleryPreviews';
 const modes = [
   { id: 'folder', title: '指定文件夹', desc: '包含其子文件夹', icon: Folder },
   { id: 'all', title: '全部文件夹', desc: '包含根目录和后续上传', icon: Images },
@@ -119,6 +131,45 @@ const count = computed(
     ).length,
 );
 const src = (name) => source(location.origin + '/file/' + name.split('/').map(encodeURIComponent).join('/'));
+const candidates = computed(() => files.value.filter(f => f.canPreview));
+const processing = ref(false), stopping = ref(false), progress = ref('');
+onBeforeUnmount(() => { stopping.value = true; });
+async function backfill() {
+  if (processing.value) return;
+  const todo = [...candidates.value];
+  processing.value = true;
+  stopping.value = false;
+  let done = 0, skipped = 0, failed = 0;
+  for (const f of todo) {
+    if (stopping.value) break;
+    progress.value = '正在处理 ' + (done + skipped + failed + 1) + ' / ' + todo.length;
+    try {
+      const response = await fetch(src(f.name) + '?from=admin', { signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw Error('Source unavailable');
+      const blob = await response.blob();
+      if (f.metadata.FileSizeBytes && blob.size !== f.metadata.FileSizeBytes) throw Error('Source changed');
+      const form = new FormData();
+      if (!await attachPreviews(form, new File([blob], f.name, { type: blob.type }))) {
+        skipped++;
+        f.canPreview = false;
+        continue;
+      }
+      form.set('name', f.name);
+      form.set('time', String(f.metadata.TimeStamp));
+      const { data } = await api.post('/api/manage/previews', form, {
+        headers: { 'X-Gallery-Preview': '1' }, timeout: 90000,
+      });
+      if (!data?.Preview) throw Error('Preview unavailable');
+      f.metadata = data;
+      f.canPreview = false;
+      done++;
+    } catch {
+      failed++;
+    }
+  }
+  progress.value = (stopping.value ? '已停止 · ' : '') + '已生成 ' + done + ' 张，跳过 ' + skipped + ' 张，失败 ' + failed + ' 张';
+  processing.value = false;
+}
 function sync(config) {
   mode.value = config.mode === 'unset' ? '' : config.mode;
   hidden.value = [...(config.hiddenFolders || [])];

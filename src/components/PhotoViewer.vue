@@ -20,8 +20,11 @@
       >
         <Transition :name="direction > 0 ? 'photo-next' : 'photo-prev'">
           <div class="photo-slide" :key="item.url">
+            <img v-if="status === 'loading' && item.loadedPreview" class="g-placeholder"
+              :src="item.loadedPreview" alt="" draggable="false" />
             <img
               ref="photo"
+              fetchpriority="high"
               :src="source(item.url)"
               :alt="item.name"
               draggable="false"
@@ -59,7 +62,10 @@
     </section>
     <nav ref="film" class="g-film" @pointerdown="stopCentering" @wheel.prevent="stopCentering(); $refs.film.scrollLeft += $event.deltaY || $event.deltaX">
       <button v-for="p in items" :key="p.url" :aria-current="p.id === item.id" @click="select(p)">
-        <img :src="source(p.url)" :style="{ aspectRatio: p.ratio ? 1 / p.ratio : undefined }" @load="thumbnailLoaded" loading="lazy" :alt="p.name" />
+        <img :src="previewUrl(source(p.url), p.preview, 120)"
+          :style="{ aspectRatio: p.ratio ? 1 / p.ratio : undefined }"
+          @error="fallbackImage($event, source(p.url))" @load="thumbnailLoaded"
+          loading="lazy" decoding="async" :alt="p.name" />
       </button>
     </nav>
     <aside :class="{ visible: details }">
@@ -154,6 +160,7 @@ import { computed, ref, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { Heart, Info, Share2, X, ChevronLeft, ChevronRight, Braces, Star } from 'lucide-vue-next';
 import PhotoParams from './PhotoParams.vue';
 import { source, inspect, analyze, format, bytes, shutter } from './galleryData';
+import { previewUrl, fallbackImage } from './gallerySources';
 const props = defineProps({
   item: Object,
   items: Array,

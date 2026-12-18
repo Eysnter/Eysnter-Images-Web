@@ -217,6 +217,7 @@ import { isUploadFormatError } from '@/utils/upload/fileFormat'
 import { computeSha256 } from '@/utils/upload/sha256'
 import { expireQuery } from '@/utils/fileExpiry'
 import { isAnimatedImage } from '@/utils/upload/animatedImage'
+import { attachPreviews } from '@/utils/upload/galleryPreviews'
 import { ensureFileType, getFileExtension, getFileTypeCategory, normalizeMimeType, resolveFileType } from '@/utils/mimeTypes'
 import {
     collectFilesFromDataTransferItems,
@@ -627,6 +628,10 @@ methods: {
         
         const formData = new FormData()
         formData.append('file', file.file)
+        // Keep the multipart body below EdgeOne's 27 × 768 KiB segment ceiling.
+        if (['s3', 'cfr2'].includes(uploadChannel) && (!edgeOne || file.file.size <= 19 * 1024 * 1024)) {
+            await attachPreviews(formData, file.file)
+        }
         if (uploadChannel === 'external') {
             formData.append('url', file.file.url)
         }

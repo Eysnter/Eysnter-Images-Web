@@ -4,6 +4,7 @@ grid 瀑布流|Masonry|タイル|타일|瀑布流|瀑布流
 list 列表视图|List|リスト|목록|列表檢視|清單檢視
 search 搜索和筛选|Search & filter|検索と絞り込み|검색 및 필터|搜尋和篩選|搜尋與篩選
 view 视图设置|View settings|表示設定|보기 설정|檢視設定|檢視設定
+originalWall 照片墙使用原图|Use originals on wall|原寸画像を表示|원본으로 표시|相片牆使用原圖|相片牆使用原圖
 order 排序模式|Order|並び順|정렬|排序模式|排序模式
 new 最新优先|Newest first|新しい順|최신순|最新優先|最新優先
 old 最早优先|Oldest first|古い順|오래된 순|最早優先|最早優先

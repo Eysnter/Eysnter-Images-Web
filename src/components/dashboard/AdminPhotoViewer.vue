@@ -22,6 +22,7 @@ import { ElMessage } from 'element-plus';
 import PhotoViewer from '../PhotoViewer.vue';
 import { translate } from '../photoLocale';
 import { identity, readJSON, record } from '../galleryData';
+import { applyManifest } from '../gallerySources';
 import api from '@/utils/axios';
 import { buildManagementFileLinks } from '@/utils/dashboard/fileLinks';
 const props = defineProps({ files: Array, selected: String, rootUrl: String, fileLink: Function });
@@ -34,6 +35,7 @@ const photos = props.files.map((file) => {
     time: Number(file.metadata?.TimeStamp) || 0,
   });
   p.key = file.name;
+  applyManifest(p, file.metadata);
   p.id = identity(path);
   return p;
 });

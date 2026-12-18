@@ -675,6 +675,7 @@ body:has(.g-view[open]) {
   inset: 0;
 }
 .photo-slide img { display: block; }
+.photo-slide .g-placeholder { position: absolute; inset: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   .photo-next-enter-active, .photo-next-leave-active,
   .photo-prev-enter-active, .photo-prev-leave-active {

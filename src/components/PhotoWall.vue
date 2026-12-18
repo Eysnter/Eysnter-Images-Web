@@ -47,6 +47,9 @@
             >GitHub</a
           ><a v-if="cloud.length" :href="feed">RSS</a>
         </div>
+        <button :aria-pressed="prefs.original" @click="prefs.original = !prefs.original">
+          {{ t('originalWall') }}<Check v-if="prefs.original" />
+        </button>
         <small>{{ t('order') }}</small>
         <button v-for="(k, i) in ['new', 'old']" :key="k" @click="prefs.old = !!i">
           <ArrowDownWideNarrow v-if="!i" /><ArrowUpNarrowWide v-else />{{ t(k)
@@ -111,17 +114,23 @@
         @keydown.space.self.prevent="open(item)"
         v-for="(item, i) in filtered"
         :key="item.url"
+        v-near="item"
         class="shot"
         :style="prefs.list ? {} : layout.cells[i]"
+        @mouseenter="inspect(item, true)"
+        @focus="inspect(item, true)"
         @click="open(item)"
       >
         <img
-          :src="source(item.url)"
+          v-if="prefs.list || i < layout.count || item.near"
+          :src="wallSource(item)"
+          :style="{ backgroundColor: item.preview?.color }"
           :alt="item.name"
-          loading="lazy"
+          :loading="i < (prefs.list ? 3 : layout.count) ? 'eager' : 'lazy'"
+          :fetchpriority="i === 0 ? 'high' : 'auto'"
           decoding="async"
           @load="dimensions($event, item)"
-          @error="$event.target.classList.add('unavailable')"
+          @error="fallbackImage($event, source(item.url))"
         />
         <span
           ><b>{{ item.name.replace(/\.[^.]+$/, '') }}</b>
@@ -235,12 +244,14 @@ import PhotoViewer from './PhotoViewer.vue';
 import PhotoParams from './PhotoParams.vue';
 import { translate, languages } from './photoLocale';
 import { source, record, inspect, readJSON, format, bytes, dateOf } from './galleryData';
+import { applyManifest, applyDimensions, previewUrl, fallbackImage } from './gallerySources';
 const props = defineProps({ owner: String, upload: Boolean, zh: Boolean, history: Boolean });
 const emit = defineEmits(['toggle', 'session']);
 const github = 'https://github.com/Eysnter';
 const feed = (process.env.NODE_ENV === 'development' ? '/api' : '') + '/api/public/feed';
 const prefs = reactive({
   cols: 2,
+  original: false,
   list: false,
   old: false,
   lang: props.zh ? 0 : 1,
@@ -272,7 +283,33 @@ function outside(e) {
 }
 function resize() {
   width.value = document.documentElement.clientWidth;
+  density.value = window.devicePixelRatio || 1;
 }
+const density = ref(window.devicePixelRatio || 1);
+// Native lazy loading can fetch several screens on fast connections. Keep the
+// first row eager and only mount other grid images near the viewport.
+const observed = new WeakMap();
+const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    const p = observed.get(entry.target);
+    if (p) p.near = true;
+    observer.unobserve(entry.target);
+  }
+}, { rootMargin: '360px 0px' });
+const vNear = {
+  mounted(el, { value }) {
+    if (!observer) value.near = true;
+    else if (!value.near) {
+      observed.set(el, value);
+      observer.observe(el);
+    }
+  },
+  unmounted(el) {
+    observer?.unobserve(el);
+    observed.delete(el);
+  },
+};
 const demo = samples.map(record);
 const unset = ref(false),
   cloud = ref([]),
@@ -381,13 +418,23 @@ const layout = computed(() => {
     heights[i] += height + 4;
     return { left: 4 + i * (col + 4) + 'px', top: y + 'px', width: col + 'px', height: height + 'px' };
   });
-  return { height: Math.max(...heights), cells };
+  return { height: Math.max(...heights), cells, col, count };
 });
+function wallSource(p) {
+  const url = source(p.url);
+  const target = prefs.list ? Math.max(242, 165 / (p.ratio || 1)) : layout.value.col;
+  return prefs.original ? url : previewUrl(url, p.preview, target, density.value);
+}
 function dimensions(e, p) {
   const img = e.target;
-  p.ratio = img.naturalHeight / img.naturalWidth;
-  p.size = img.naturalWidth + ' × ' + img.naturalHeight;
-  p.mp = ((img.naturalWidth * img.naturalHeight) / 1e6).toFixed(1) + ' MP';
+  img.classList.remove('unavailable');
+  if (img.getAttribute('src') !== source(p.url)) {
+    p.loadedPreview = img.src;
+    if (!p.ratio) p.ratio = img.naturalHeight / img.naturalWidth;
+    if (prefs.list) inspect(p, true);
+    return;
+  }
+  applyDimensions(p, img.naturalWidth, img.naturalHeight);
   inspect(p);
 }
 const options = computed(() => {
@@ -412,7 +459,7 @@ const options = computed(() => {
 watch(query, () => (cursor.value = 0));
 // Camera filters must also work for photos outside the visible rows.
 function scanHeaders() {
-  for (const photo of photos.value) if (!photo.size && !photo.pending) inspect(photo, true);
+  for (const photo of photos.value) if (!photo.pending) inspect(photo, true);
 }
 watch(
   photos,
@@ -483,6 +530,7 @@ function imageRecord({ name, metadata }) {
     time: Number(metadata?.TimeStamp) || 0,
   });
   p.key = name;
+  applyManifest(p, metadata);
   return p;
 }
 let requestId = 0;
@@ -503,10 +551,12 @@ async function loadCloud() {
         params: { start, count: 100 },
         timeout: 12000,
       });
+      if (id !== requestId) return;
       if (!Array.isArray(data.files)) throw Error('invalid gallery response');
       legacy = !!data.unset;
       all.push(...data.files.map(imageRecord));
       start += data.files.length;
+      if (start === 100 && !cloud.value.length) cloud.value = all.slice();
       if (data.files.length < 100 || start >= data.totalCount || !data.totalCount) break;
     } while (id === requestId);
     if (id !== requestId) return;
@@ -534,6 +584,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', refresh);
 });
 onBeforeUnmount(() => {
+  observer?.disconnect();
   requestId++;
   window.removeEventListener('resize', resize);
   document.removeEventListener('pointerdown', outside);

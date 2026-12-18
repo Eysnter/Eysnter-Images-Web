@@ -40,7 +40,12 @@ export function applyExif(p, data) {
 const queue = [];
 let running = 0;
 export function inspect(p,headOnly=false) {
+  if (headOnly && p.headersRead) return;
+  if (!headOnly && p.readingHeaders) {
+    return p.pending.then(() => inspect(p));
+  }
   if (p.pending) return p.pending;
+  p.readingHeaders = headOnly;
   p.pending = new Promise((resolve) => {
     queue.push({ p, resolve, headOnly });
     pump();
@@ -56,7 +61,11 @@ function pump() {
       p.unreadable = true;
     })
     .finally(() => {
-      if(headOnly && !p.camera) p.pending=null;
+      if (headOnly) {
+        p.headersRead = true;
+        p.readingHeaders = false;
+        p.pending = null;
+      }
       running--;
       resolve();
       pump();

@@ -55,7 +55,8 @@
         <el-image 
             v-else-if="isImage"
             role="button" tabindex="0" style="cursor:zoom-in" @click="$emit('preview')" @keydown.enter="$emit('preview')" 
-            :src="fileLink" 
+            :src="cardSource"
+            @error="previewFailed = true"
             fit="cover" 
             lazy 
             decoding="async"
@@ -118,6 +119,7 @@
 </template>
 
 <script>
+import { previewUrl } from '../gallerySources';
 import { useExpiryClock } from '@/utils/dashboard/useExpiryClock';
 import { isImageFile, isVideoFile, isAudioFile } from '@/utils/mimeTypes';
 import { formatExpiresAt, getExpiresAt, getExpiryState } from '@/utils/fileExpiry';
@@ -137,11 +139,15 @@ export default {
     data() {
         return {
             localSelected: this.selected,
+            previewFailed: false,
             videoLoading: true,
             videoError: false
         }
     },
     computed: {
+        cardSource() {
+            return this.previewFailed ? this.fileLink : previewUrl(this.fileLink, this.item.metadata?.Preview, 400);
+        },
         expiresAt() {
             return getExpiresAt(this.item?.metadata);
         },
@@ -177,6 +183,7 @@ export default {
             this.localSelected = val;
         },
         fileLink() {
+            this.previewFailed = false;
             // 链接变化时重置加载状态
             this.videoLoading = true;
             this.videoError = false;
