@@ -15,7 +15,7 @@
                         </el-radio-group>
                     </div>
                     <el-radio-group :model-value="uploadChannel" @update:model-value="$emit('update:uploadChannel', $event)" class="radio-card-group compact">
-                        <el-radio v-for="channel in visibleChannelOptions" :key="channel.value" :label="channel.value" class="radio-card">
+                        <el-radio v-for="channel in visibleChannelOptions" :key="channel.value" :value="channel.value" :label="channel.value" class="radio-card">
                             <ChannelIcon :type="channel.value" class="channel-icon"/>
                             <span>{{ channel.label }}</span>
                         </el-radio>

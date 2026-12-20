@@ -5,10 +5,8 @@
   if (!loader || !app) return;
 
   const root = document.documentElement;
-  const startedAt = performance.now();
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let title = '';
-  let titleUpdatedAt = startedAt;
   let completion;
   const animations = new Set();
 
@@ -25,7 +23,6 @@
     if (title === nextTitle) return;
 
     title = nextTitle;
-    titleUpdatedAt = performance.now();
     loader.querySelector('.entry-loader-name').textContent = title;
   };
 
@@ -184,10 +181,7 @@
     if (completion) return completion;
     completion = (async () => {
       try {
-        if (!motionPreference.matches) {
-          // 快速启动也留一小段阅读时间；慢请求无需再额外等待完整一轮。
-          await sleep(Math.max(0, 900 - (performance.now() - startedAt), 450 - (performance.now() - titleUpdatedAt)));
-        }
+
         await nextFrame();
         await nextFrame();
         if (!motionPreference.matches) flyIn();

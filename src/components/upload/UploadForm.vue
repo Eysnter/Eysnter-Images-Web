@@ -618,6 +618,7 @@ methods: {
         
         const needServerCompress = fileItem.serverCompress
         const uploadChannel = fileItem.uploadChannel || this.uploadChannel
+        const selectedName = fileItem.channelName
         const autoRetry = this.autoRetry && uploadChannel !== 'external'
         const uploadNameType = uploadChannel === 'external' ? 'default' : this.uploadNameType
         const targetUploadFolder = this.getFileUploadFolder(file)
@@ -653,7 +654,7 @@ methods: {
             url: '/upload' + 
                 '?serverCompress=' + needServerCompress + 
                 '&uploadChannel=' + uploadChannel + 
-                (this.channelName ? '&channelName=' + encodeURIComponent(this.channelName) : '') +
+                (selectedName ? '&channelName=' + encodeURIComponent(selectedName) : '') +
                 '&uploadNameType=' + uploadNameType + 
                 '&autoRetry=' + autoRetry + 
                 '&uploadFolder=' + encodeURIComponent(targetUploadFolder) +
@@ -695,6 +696,7 @@ methods: {
         if (!fileItem) return // 文件已被删除
         
         const uploadChannel = fileItem.uploadChannel || this.uploadChannel
+        const selectedName = fileItem.channelName
         
         // 创建 AbortController 用于取消上传
         const abortController = new AbortController()
@@ -739,7 +741,7 @@ methods: {
                 url: '/upload' + 
                     '?serverCompress=' + needServerCompress + 
                     '&uploadChannel=' + uploadChannel + 
-                    (this.channelName ? '&channelName=' + encodeURIComponent(this.channelName) : '') +
+                    (selectedName ? '&channelName=' + encodeURIComponent(selectedName) : '') +
                     '&uploadNameType=' + uploadNameType + 
                     '&autoRetry=' + autoRetry + 
                     '&uploadFolder=' + encodeURIComponent(targetUploadFolder) +
@@ -798,7 +800,7 @@ methods: {
                             url: '/upload' + 
                                 '?serverCompress=' + needServerCompress + 
                                 '&uploadChannel=' + uploadChannel + 
-                                (this.channelName ? '&channelName=' + encodeURIComponent(this.channelName) : '') +
+                                (selectedName ? '&channelName=' + encodeURIComponent(selectedName) : '') +
                                 '&uploadNameType=' + uploadNameType + 
                                 '&autoRetry=' + autoRetry + 
                                 '&uploadFolder=' + encodeURIComponent(targetUploadFolder) +
@@ -893,7 +895,7 @@ methods: {
                 url: '/upload' + 
                     '?serverCompress=' + needServerCompress + 
                     '&uploadChannel=' + uploadChannel + 
-                    (this.channelName ? '&channelName=' + encodeURIComponent(this.channelName) : '') +
+                    (selectedName ? '&channelName=' + encodeURIComponent(selectedName) : '') +
                     '&uploadNameType=' + uploadNameType + 
                     '&autoRetry=' + autoRetry + 
                     '&uploadFolder=' + encodeURIComponent(targetUploadFolder) +
@@ -1035,7 +1037,9 @@ methods: {
         if (!fileItem) return // 文件已被删除
         
         const formatBlocked = isUploadFormatError(err)
-        this.$message.error(this.$t(formatBlocked ? 'uploadForm.formatNotAllowed' : 'uploadForm.uploadFailed', { name: this.truncateFilename(file.name) }))
+        const detail = err.response?.data
+        const reason = typeof detail === 'string' && /^(Telegram |Error: No Telegram channel provided|所选渠道已不可用)/.test(detail) ? ' · ' + detail.slice(0,100) : ''
+        this.$message.error(this.$t(formatBlocked ? 'uploadForm.formatNotAllowed' : 'uploadForm.uploadFailed', { name: this.truncateFilename(file.name) }) + reason)
         fileItem.status = 'exception'
         fileItem.formatBlocked = formatBlocked
         
@@ -1088,9 +1092,11 @@ methods: {
             const needCustomCompress = !preserveAnimation && getFileTypeCategory(processedFile.type) === 'image' && this.customerCompress && processedFile.size / 1024 / 1024 > this.compressBar
             const isLtLim = processedFile.size / 1024 / 1024 <= 1024 || this.uploadChannel !== 'telegram'
 
+            const { uploadChannel, channelName } = this
             const pushFileToQueue = (file, serverCompress) => {
                 const fileUrl = URL.createObjectURL(file)
                 this.fileList.push({
+                    uploadChannel, channelName,
                     uid: file.uid,
                     name: file.uploadRelativePath || file.name,
                     type: file.type,

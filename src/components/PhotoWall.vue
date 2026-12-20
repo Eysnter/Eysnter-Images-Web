@@ -238,6 +238,7 @@ import {
   Image as Picture,
 } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
+import { registerGalleryCache, galleryPage } from './galleryCache';
 import api from '@/utils/axios';
 const samples = [];
 import PhotoViewer from './PhotoViewer.vue';
@@ -534,11 +535,12 @@ function imageRecord({ name, metadata }) {
   return p;
 }
 let requestId = 0;
-async function loadCloud() {
+async function loadCloud(retry = true) {
   const id = ++requestId;
   loadError.value = false;
   try {
-    const { data: session } = await api.get('/api/auth/sessionCheck');
+    const first = galleryPage(0);
+    const [{ data: session }, initial] = await Promise.all([api.get('/api/auth/sessionCheck'), first]);
     if (id !== requestId) return;
     emit('session', session.valid);
     ownerSession.value = !!session.valid && (!session.adminRequired || session.authType === 'admin');
@@ -547,10 +549,8 @@ async function loadCloud() {
     let start = 0,
       legacy = false;
     do {
-      const { data } = await api.get('/api/public/gallery', {
-        params: { start, count: 100 },
-        timeout: 12000,
-      });
+      const data = start ? await galleryPage(start, initial.version) : initial;
+      if (data.version !== initial.version) throw Object.assign(Error('Gallery changed'), { response: { status: 409 } });
       if (id !== requestId) return;
       if (!Array.isArray(data.files)) throw Error('invalid gallery response');
       legacy = !!data.unset;
@@ -562,13 +562,21 @@ async function loadCloud() {
     if (id !== requestId) return;
     cloud.value = [...new Map(all.map(item=>[item.key,item])).values()];
     unset.value = legacy;
+    navigator.serviceWorker?.controller?.postMessage({
+      type: 'gallery-sync',
+      urls: all.flatMap(p => p.preview?.revision ? p.preview.widths.map(width => previewUrl(p.url, p.preview, width, 1)) : []),
+    });
     if (ownerSession.value) {
       const { data } = await api.get('/api/manage/gallery');
       if (id !== requestId) return;
       collection.value = data.files.filter((p) => p.favorite).map(imageRecord);
     }
-  } catch {
-    if (id === requestId) loadError.value = true;
+  } catch (err) {
+    if (id === requestId && retry && err.response?.status === 409) return loadCloud(false);
+    if (id === requestId) {
+      if ([401,403].includes(err.response?.status)) cloud.value = [];
+      loadError.value = true;
+    }
   } finally {
     if (id === requestId) loading.value = false;
   }
@@ -577,6 +585,7 @@ function refresh() {
   if (!document.hidden) loadCloud();
 }
 onMounted(() => {
+  registerGalleryCache();
   loadCloud();
   resize();
   window.addEventListener('resize', resize);

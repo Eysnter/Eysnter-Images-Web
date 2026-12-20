@@ -178,7 +178,7 @@
         </el-dialog>
         <UploadSettingsDialog
             v-model="showCompressDialog"
-            v-model:uploadChannel="uploadChannel"
+            :uploadChannel="uploadChannel" @update:uploadChannel="value => { if (value !== uploadChannel) channelName = ''; uploadChannel = value }"
             v-model:channelName="channelName"
             :availableChannels="availableChannels"
             :currentChannelList="currentChannelList"
@@ -290,7 +290,7 @@ export default {
             this.updateStoreUploadChannel(val)
             // 切换渠道类型时，检查持久化的渠道名是否在新渠道列表中
             const newChannelList = this.availableChannels[val] || []
-            const savedChannelName = this.storeChannelName
+            const savedChannelName = this.channelName
             if (savedChannelName && newChannelList.some(ch => ch.name === savedChannelName)) {
                 // 持久化的渠道名在新渠道列表中，恢复它
                 this.channelName = savedChannelName

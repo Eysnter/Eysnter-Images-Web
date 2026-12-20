@@ -2,8 +2,8 @@
 // If none is large enough, keep the original, including for older gallery entries.
 export function previewUrl(url, preview, cssWidth, density = window.devicePixelRatio || 1) {
   const width = preview?.widths?.find(w => w >= Math.ceil(cssWidth * density));
-  if (!width) return url;
-  return url + (url.includes('?') ? '&' : '?') + 'galleryWidth=' + width;
+  if (!width && (!preview?.revision || !preview.widths?.includes(1600))) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'galleryWidth=' + (width || 1600) + (preview.revision ? '&v=' + preview.revision : '');
 }
 
 export function fallbackImage(event, original) {
