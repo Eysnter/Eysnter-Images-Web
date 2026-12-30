@@ -9,8 +9,7 @@
         </h3>
         <div class="page-header">
             <div class="header-actions">
-                <button class="cloud-add" type="button" @click="addCloud('cos')">＋ 腾讯云 COS</button>
-                <button class="cloud-add" type="button" @click="addCloud('oss')">＋ 阿里云 OSS</button>
+
                 <CustomSelect
                     v-model="channelFilter"
                     :options="filterOptions"
@@ -25,6 +24,7 @@
         </div>
 
         <!-- 渠道卡片列表 - 按类型分组 -->
+        <div v-if="!loading && !filteredChannels.length" class="channels-empty"><p>{{ $i18n.locale==='en'?'No configured upload channels.':'尚未配置上传渠道。' }}</p><el-button type="primary" @click="showAddDialog=true">{{ $t('sysUpload.addChannel') }}</el-button></div>
         <div v-for="channelType in filteredChannels" :key="channelType.value" class="channel-group">
             <div class="group-header">
                 <div class="group-title">
@@ -35,7 +35,7 @@
                     </el-tag>
                 </div>
                 <!-- 负载均衡开关 -->
-                <div v-if="hasLoadBalance(channelType.value)" class="load-balance-switch">
+                <div v-if="hasLoadBalance(channelType.value) && getChannelList(channelType.value).length > 1" class="load-balance-switch">
                     <span class="switch-label">{{ $t('sysUpload.loadBalance') }}</span>
                     <el-switch v-model="getSettings(channelType.value).loadBalance.enabled" size="small" @change="saveSettings"/>
                 </div>
@@ -147,10 +147,12 @@
 
         <FileFormatSettings ref="fileFormatSettings" @state-change="uploadRuleStates.fileFormat = $event" />
         <FileExpirySettings ref="fileExpirySettings" embedded @state-change="uploadRuleStates.fileExpiry = $event" />
-        <FloatingSaveButton :show="uploadRulesReady" :loading="savingUploadRules" :dirty="uploadRulesDirty" @click="saveUploadRules" />
+        <p v-if="Object.values(uploadRuleStates).some(state => state.loading === false && !state.available)" class="upload-rule-note" role="status">{{ $i18n.locale==='en'?'Some upload rules are not available with the current back end.':'当前后端未提供部分上传规则配置，已隐藏不可用的表单。' }}</p>
+        <FloatingSaveButton inline :show="uploadRulesReady" :loading="savingUploadRules" :dirty="uploadRulesDirty" @click="saveUploadRules" />
 
         <!-- 添加渠道弹窗 -->
         <el-dialog v-model="showAddDialog" :title="$t('sysUpload.addDialogTitle')" class="channel-dialog" destroy-on-close @closed="resetAddForm">
+            <div class="channel-presets"><span>{{ $i18n.locale==='en'?'Storage presets':'存储快捷配置' }}</span><button class="cloud-add" type="button" @click="addCloud('cos')">腾讯云 COS</button><button class="cloud-add" type="button" @click="addCloud('oss')">阿里云 OSS</button></div>
             <el-form :model="newChannel" label-position="top" ref="addForm" :rules="addRules">
                 <el-form-item :label="$t('sysUpload.channelTypeLabel')" prop="type">
                     <el-select v-model="newChannel.type" :placeholder="$t('sysUpload.channelTypePlaceholder')" style="width: 100%;" @change="onChannelTypeChange">
@@ -543,6 +545,7 @@ import CustomSelect from './CustomSelect.vue';
 import FileExpirySettings from './FileExpirySettings.vue';
 import FileFormatSettings from './FileFormatSettings.vue';
 import FloatingSaveButton from '@/components/FloatingSaveButton.vue';
+import { visibleChannelTypes } from '@/utils/settingsNavigation';
 
 export default {
 components: {
@@ -655,12 +658,7 @@ computed: {
         ];
     },
     // 根据筛选条件过滤渠道类型
-    filteredChannels() {
-        if (!this.channelFilter) {
-            return this.channels;
-        }
-        return this.channels.filter(ch => ch.value === this.channelFilter);
-    },
+    filteredChannels() { return visibleChannelTypes(this.channels,this.channelFilter,key=>this.getChannelList(key)); },
     addRules() {
         return {
             type: [{ required: true, message: this.$t('sysUpload.channelTypePlaceholder'), trigger: 'change' }],
@@ -725,7 +723,7 @@ methods: {
         const rect = card.getBoundingClientRect();
         const x = event.clientX - rect.left;
         const y = event.clientY - rect.top;
-        
+
         const refKey = `glow-${channelType}-${index}`;
         const glowEl = this.$refs[refKey];
         if (glowEl && glowEl[0]) {
@@ -1671,4 +1669,17 @@ mounted() {
         width: 90vw !important;
     }
 }
+.upload-settings .page-header{margin-bottom:14px}.upload-settings .header-actions{gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.channel-group{margin-bottom:17px;border-radius:12px;box-shadow:none;backdrop-filter:none}
+.channel-group .group-header{padding:12px 16px;background:var(--card)}
+.channel-cards{display:flex;flex-direction:column;gap:0;padding:0}
+.channel-cards .channel-card{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(0,1.2fr) auto;align-items:center;gap:12px;border:0;border-bottom:1px solid var(--stroke);border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;padding:12px 16px;min-width:0}
+.channel-cards .channel-card:last-child{border-bottom:0}.channel-card .card-glow{display:none}
+.channel-card .card-header,.channel-card .card-body,.channel-card .card-actions{border:none;background:none;padding:0;min-width:0}
+.channel-card .card-header,.channel-card .card-body,.channel-card .card-actions{margin:0;min-height:0;height:auto;align-self:center}.channel-card .card-actions{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end}.channel-card .card-actions .el-button{margin-left:0}.channel-card .card-title{min-width:0}.channel-card .card-info{min-width:0}.channel-card .info-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty-tip{min-height:72px;padding:18px;box-sizing:border-box}.upload-rule-note{padding:12px 15px;border:1px solid var(--stroke);border-radius:8px;color:var(--secondary);font-size:13px;line-height:1.6}.channels-empty{padding:22px;text-align:center;border:1px dashed var(--stroke);border-radius:10px;margin-bottom:18px}
+.channel-presets{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:20px}.channel-presets span{color:var(--secondary);font-size:13px}.channel-presets .cloud-add{font:inherit;border:1px solid var(--stroke);background:var(--inset);color:var(--ink);border-radius:7px;padding:9px 11px;cursor:pointer}
+@media(max-width:900px){.channel-cards .channel-card{grid-template-columns:minmax(0,1fr) auto;gap:10px}.channel-card .card-body{grid-row:2;grid-column:1/-1}.channel-card .card-actions{grid-column:2;grid-row:1}}
+@media(max-width:550px){.channel-cards .channel-card{grid-template-columns:minmax(0,1fr);padding:12px}.channel-card .card-body,.channel-card .card-actions{grid-column:auto;grid-row:auto}.channel-card .card-actions{justify-content:flex-end}.header-actions{justify-content:stretch}.header-actions :deep(.el-button){width:100%}.channel-group .group-header{flex-wrap:wrap;gap:8px}}
+
 </style>

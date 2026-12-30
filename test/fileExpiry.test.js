@@ -524,8 +524,12 @@ describe('file expiry', () => {
             fetchWithAuth.mockImplementation(async () => jsonResponse(channels));
             mounted = mountTemplate(SysCogUpload, 'src/components/config/SysCogUpload.vue', { t });
             await flush();
+            expect(mounted.findAll('.channel-group')).toHaveLength(0);
+            expect(mounted.findAll('.channels-empty')).toHaveLength(1);
+            mounted.vm.channelFilter = 's3';
+            await flush();
             const groups = mounted.findAll('.channel-group');
-            expect(groups).toHaveLength(6);
+            expect(groups).toHaveLength(1);
             expect(groups.at(-1).nextElementSibling.dataset.stub).toBe('FileFormatSettings');
             expect(groups.at(-1).nextElementSibling.nextElementSibling.dataset.stub).toBe('FileExpirySettings');
         });

@@ -345,7 +345,7 @@
         </div>
 
         <!-- 悬浮保存按钮 -->
-        <FloatingSaveButton :show="!loading" :loading="saving" :dirty="hasUnsavedChanges" @click="saveSettings" />
+        <FloatingSaveButton inline :show="!loading" :loading="saving" :dirty="hasUnsavedChanges" @click="saveSettings" />
 
         <!-- 创建Token对话框 -->
         <el-dialog v-model="showCreateTokenDialog" :title="$t('sysSecurity.createTokenTitle')" :width="dialogWidth">

@@ -2,6 +2,7 @@
   <div class="status-panel" v-loading="loading">
     <!-- 动态问候与系统运行摘要 -->
     <section
+      v-if="section !== 'maintenance'"
       class="status-hero"
       :class="`is-${systemHealthState}`"
       :aria-label="$t('sysStatus.systemOverview')"
@@ -15,7 +16,7 @@
           <span class="status-hero-date">{{ currentDateLabel }}</span>
         </div>
 
-        <h1 class="status-hero-title">{{ greetingTitle }}</h1>
+        <h2 class="status-hero-title">{{ greetingTitle }}</h2>
         <p class="status-hero-summary" aria-live="polite">{{ systemStatusSummary }}</p>
       </div>
 
@@ -31,7 +32,7 @@
     </section>
 
     <!-- 顶部概览卡片 -->
-    <div class="overview-cards">
+    <div v-if="section !== 'maintenance'" class="overview-cards">
       <div class="overview-card total-files" @click="fetchIndexInfo">
         <div class="card-icon">
           <font-awesome-icon icon="database" />
@@ -67,7 +68,7 @@
     </div>
 
     <!-- 统计图表区域 -->
-    <div class="charts-section">
+    <div v-if="section !== 'maintenance'" class="charts-section">
       <!-- 上传趋势 - 折线图 -->
       <div class="chart-card trend-chart-card">
         <div class="chart-header trend-chart-header">
@@ -197,13 +198,14 @@
     </div>
 
     <!-- 操作区域 -->
-    <div class="actions-section">
+    <div v-if="section === 'maintenance'" class="actions-section">
       <div class="action-card">
         <div class="action-header">
           <font-awesome-icon icon="tools" />
           <span>{{ $t('sysStatus.systemMaintenance') }}</span>
         </div>
         <div class="action-content">
+          <p class="maintenance-guidance">{{ $i18n.locale==='en'?'Back up your data before restoring. Rebuilding the index may take time.':'恢复数据前请先备份。重建索引可能需要一段时间，请在操作期间保持页面打开。' }}</p>
           <!-- 进度显示 UI -->
           <div v-if="isProcessing" class="progress-container">
             <div class="progress-header">
@@ -349,7 +351,7 @@
     </div>
 
     <!-- 最新/最旧文件信息 -->
-    <div class="file-info-section" v-if="indexInfo.newestFile || indexInfo.oldestFile">
+    <div class="file-info-section" v-if="section !== 'maintenance' && (indexInfo.newestFile || indexInfo.oldestFile)">
       <!-- 最新上传 -->
       <div class="file-info-card info-card-newest" v-if="indexInfo.newestFile" @click="openFileInNewTab(indexInfo.newestFile)">
         <!-- 图片/视频背景 -->
@@ -527,6 +529,7 @@ function getDefaultTrendDateRange() {
 
 export default {
   name: 'SysCogStatus',
+  props:{section:{type:String,default:'status'}},
   components: {
     Doughnut,
     Line,
@@ -2914,4 +2917,7 @@ html.dark .error-suggestion {
     margin: 0;
   }
 }
+.status-panel{min-height:auto;--status-section-gap:18px}.status-hero{padding:14px 0 19px;margin:0 0 18px;gap:16px;border-bottom:1px solid var(--stroke)}.status-hero::before,.status-hero::after{display:none}.status-hero-title{font-size:20px;letter-spacing:-.025em}.status-hero-kicker{margin-bottom:9px}.status-hero-summary{margin:7px 0 0;text-align:left;max-width:70ch}.status-hero-time-card{width:auto;min-width:150px;padding:8px 0 8px 20px}.status-hero-time{font-family:inherit!important;font-size:24px;font-weight:600}.status-hero-timezone{margin-top:4px}.overview-card{min-height:0}.card-content .card-title,.legend-label{color:var(--secondary)}.chart-content.trend-chart-content{min-height:220px}.line-chart-wrapper,.trend-empty-state{height:220px}.actions-section .action-content{display:block}.maintenance-guidance{color:var(--secondary);font-size:14px;line-height:1.6;margin:0 0 20px}
+@media(max-width:650px){.status-hero{grid-template-columns:1fr}.status-hero-time-card{display:none}.status-hero-title{font-size:18px}.line-chart-wrapper,.trend-empty-state{height:190px}.chart-content.trend-chart-content{min-height:190px}}
+
 </style>

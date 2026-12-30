@@ -1,11 +1,11 @@
 <template>
     <div class="page-settings" v-loading="loading">
-        <!-- 根据category分组显示设置 -->
-        <div v-for="(categoryGroup, categoryName) in groupedSettings" :key="categoryName" class="first-settings">
-            <h3 class="first-title">{{ categoryName }}</h3>
-            <el-form :model="settings" label-width="150px">
+        <p v-if="loadError" role="alert">{{ loadError }} <button type="button" @click="$emit('retry')">{{ isEn?'Reload settings':'重新加载' }}</button></p>
+        <section v-for="group in groupedSettings" :key="group.id" class="settings-group">
+            <h2>{{ isEn ? group.en : group.zh }}</h2>
+            <el-form :model="settings" class="settings-rows">
                 <el-form-item
-                    v-for="(setting, index) in categoryGroup"
+                    v-for="setting in group.items"
                     :key="setting.id"
                     :class="{
                         'announcement-manual-height': setting.id === 'announcement'
@@ -20,8 +20,15 @@
                             <font-awesome-icon icon="question-circle" style="margin-left: 5px; cursor: pointer;"/>
                         </el-tooltip>
                     </template>
-                    <!-- 如果是select类型则使用下拉选择器 -->
-                    <el-select v-if="setting.type === 'select'" v-model="setting.value" :disabled="setting.fixed" :placeholder="localized(setting, 'placeholder')" style="width: 100%">
+                    <div v-if="setting.id === 'bkOpacity'" class="setting-range">
+                        <input type="range" min="0" max="1" step="0.01" :value="opacityValue" :disabled="setting.fixed" :aria-label="localized(setting,'label')" @input="setNumber(setting,$event.target.value)" />
+                        <output>{{ Math.round(opacityValue * 100) }}%</output>
+                    </div>
+                    <div v-else-if="['bkInterval','defaultCompressBar','defaultCompressQuality'].includes(setting.id)" class="setting-unit">
+                        <el-input v-model="setting.value" :disabled="setting.fixed" :placeholder="localized(setting,'placeholder')" inputmode="decimal" />
+                        <span>{{ setting.id === 'bkInterval' ? 'ms' : 'MB' }}</span>
+                    </div>
+                    <el-select v-else-if="setting.type === 'select'" v-model="setting.value" :disabled="setting.fixed" :placeholder="localized(setting, 'placeholder')" style="width: 100%">
                         <el-option
                             v-for="option in setting.options"
                             :key="option.value"
@@ -60,11 +67,12 @@
                     </div>
                 </el-form-item>
             </el-form>
-        </div>
-
-    
-        <!-- 悬浮保存按钮 -->
-        <FloatingSaveButton :show="!loading" :loading="saving" :dirty="hasUnsavedChanges" @click="saveSettings" />
+            <div v-if="group.id==='theme'" class="theme-preview" aria-live="polite">
+              <div class="theme-preview-sample" :class="{'is-light':themeValue==='light'}" :style="{'--preview-opacity':opacityValue}"><span>Aa</span></div>
+              <div>{{ isEn?'Theme sample':'主题与透明度示意' }} · {{Math.round(opacityValue*100)}}%<br>{{ isEn?'Illustrative background, not a live site change.':'示意背景；保存后才应用到网站。' }}</div>
+            </div>
+        </section>
+        <FloatingSaveButton inline :show="!loading && !loadError" :loading="saving" :dirty="hasUnsavedChanges" @click="saveSettings" />
     </div>
 </template>
 
@@ -73,9 +81,12 @@ import fetchWithAuth from '@/utils/fetchWithAuth';
 import axios from '@/utils/axios';
 import FloatingSaveButton from '@/components/FloatingSaveButton.vue';
 import unsavedSettings from '@/mixins/unsavedSettings';
+import { groupPageSettings } from '@/utils/settingsNavigation';
 
 export default {
 mixins: [unsavedSettings],
+props:{section:{type:String,default:'page'}},
+emits:['retry'],
 components: {
     FloatingSaveButton
 },
@@ -86,6 +97,7 @@ data() {
         },
         // 加载状态
         loading: true,
+        loadError: '',
         saving: false,
         // 即使公告内容未变化，也在本次保存时刷新公告已读状态
         refreshAnnouncement: false,
@@ -106,22 +118,9 @@ computed: {
     isEn() {
         return this.$i18n.locale === 'en';
     },
-    // 根据category将配置项分组
-    groupedSettings() {
-        const grouped = {};
-        if (this.settings.config) {
-            this.settings.config.forEach(setting => {
-                const category = this.isEn
-                    ? (setting.category_en || setting.category || this.$t('sysPage.otherSettings'))
-                    : (setting.category || this.$t('sysPage.otherSettings'));
-                if (!grouped[category]) {
-                    grouped[category] = [];
-                }
-                grouped[category].push(setting);
-            });
-        }
-        return grouped;
-    },
+    groupedSettings() { return groupPageSettings(this.settings.config || [], this.section==='upload-defaults'); },
+    themeValue(){return this.settings.config?.find(s=>s.id==='defaultTheme')?.value || 'dark'},
+    opacityValue(){const v=this.settings.config?.find(s=>s.id==='bkOpacity')?.value;const n=v===''||v===null||v===undefined?1:Number(v);return Number.isFinite(n)?Math.min(1,Math.max(0,n)):1},
     // 当前选择的上传渠道
     currentUploadChannel() {
         const channelSetting = this.settings.config?.find(s => s.id === 'defaultUploadChannel');
@@ -147,6 +146,7 @@ watch: {
     }
 },
 methods: {
+    setNumber(setting,value){setting.value=typeof setting.value==='number'?Number(value):String(value)},
     localized(item, field) {
         if (this.isEn && item[field + '_en']) return item[field + '_en'];
         return item[field] || '';
@@ -238,8 +238,9 @@ mounted() {
     this.fetchAvailableChannels();
     // 获取上传设置
     fetchWithAuth('/api/manage/sysConfig/page')
-    .then((response) => response.json())
+    .then((response) => {if(!response.ok)throw new Error('settings unavailable');return response.json()})
     .then(async (data) => {
+        if(!Array.isArray(data?.config))throw new Error('settings unavailable');
         this.settings = data;
         // 初始化配置项默认值，并规范化布尔类型
         if (this.settings.config) {
@@ -259,6 +260,7 @@ mounted() {
         await this.$nextTick();
         this.markSettingsSaved();
     })
+    .catch(()=>{this.loadError=this.isEn?'Unable to load settings.':'无法读取设置，请刷新重试。'})
     .finally(() => {
         this.loading = false;
     });
@@ -267,113 +269,28 @@ mounted() {
 </script>
 
 <style scoped>
-.page-settings {
-    min-height: 500px;
-}
-
-.first-settings {
-    margin-bottom: 40px;
-}
-
-.first-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 20px;
-    padding-bottom: 12px;
-    border-bottom: 2px solid var(--el-color-primary-light-7);
-}
-
-.second-title {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    text-align: start;
-    margin-left: 0;
-    margin-bottom: 16px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-/* 表单样式 - 上下排列左对齐(对齐系统状态卡片风格,无 hover 动效) */
-.first-settings :deep(.el-form) {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-    gap: 20px 28px;
-}
-.first-settings :deep(.el-form-item) {min-width:0; margin:0}
-.first-settings :deep(.el-form-item:has(textarea)) {grid-column:1/-1}
-.first-settings :deep(.el-input__wrapper) {min-height:36px}
-
-
-.first-settings :deep(.el-form-item) {
-    margin-bottom: 20px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-}
-
-.first-settings :deep(.el-form-item:last-child) {
-    margin-bottom: 0;
-}
-
-.first-settings :deep(.el-form-item__label) {
-    text-align: left;
-    padding-bottom: 8px;
-    font-weight: 500;
-    color: var(--el-text-color-primary);
-    width: auto !important;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-}
-
-.first-settings :deep(.el-form-item__content) {
-    width: 100%;
-    max-width: 100%;
-    margin-left: 0 !important;
-}
-
-.first-settings :deep(.el-form-item:has(.el-textarea) .el-form-item__content) {
-    max-width: 600px;
-}
-
-.first-settings :deep(.el-input) {
-    width: 100%;
-}
-
-.first-settings :deep(.el-select) {
-    width: 100%;
-}
-
-.first-settings :deep(.el-switch) {
-    --el-switch-on-color: var(--el-color-primary);
-}
-
-.announcement-manual-height :deep(.el-textarea__inner) {
-    height: var(--announcement-manual-height) !important;
-}
-
-.announcement-refresh-option {
-    width: 100%;
-    margin-top: 10px;
-    display: flex;
-    justify-content: flex-start;
-}
-
-.first-settings :deep(.el-form-item:has(.announcement-refresh-option) .el-form-item__content) {
-    flex-direction: column;
-    align-items: flex-start;
-}
-
-/* 移动端适配 */
-@media (max-width: 768px) {
-    .first-settings :deep(.el-form) {
-        padding: 12px 15px;
-    }
-    
-    .first-settings :deep(.el-form-item__content) {
-        max-width: 100%;
-    }
-}
+.page-settings{min-width:0}
+.settings-group{margin:0 0 25px;text-align:left}
+.settings-group h2{margin:0 0 10px;font-size:16px;color:var(--ink);font-weight:650}
+.settings-rows{border:1px solid var(--stroke);border-radius:12px;background:var(--card);padding:0 18px;overflow:visible}
+.settings-rows :deep(.el-form-item){margin:0;min-height:65px;display:grid;grid-template-columns:minmax(130px,1fr) minmax(0,460px);align-items:center;gap:22px;padding:13px 0;border-bottom:1px solid var(--stroke);box-sizing:border-box}
+.settings-rows :deep(.el-form-item:last-child){border-bottom:0}
+.settings-rows :deep(.el-form-item__label){width:auto!important;height:auto;line-height:1.45;padding:0;text-align:left;display:flex;justify-content:flex-start!important;align-items:center;gap:6px;font-weight:550;color:var(--ink)}
+.settings-rows :deep(.el-form-item__content){width:100%;min-width:0;margin:0!important}
+.settings-rows :deep(.el-input),.settings-rows :deep(.el-select){width:100%;min-width:0}
+.settings-rows :deep(.el-switch){--el-switch-on-color:var(--accent);margin-left:auto}
+.settings-rows :deep(.el-form-item:has(textarea)){align-items:start}
+.settings-rows :deep(.el-form-item:has(textarea) .el-form-item__content){display:flex;flex-direction:column;align-items:start}
+.announcement-manual-height :deep(.el-textarea__inner){height:var(--announcement-manual-height)!important}
+.announcement-refresh-option{width:100%;margin-top:10px}
+.setting-range{display:flex;align-items:center;gap:15px;width:100%;min-width:0}
+.setting-range input{accent-color:var(--accent);flex:1;min-width:0;cursor:pointer}
+.setting-range output{font-variant-numeric:tabular-nums;color:var(--ink);min-width:44px;text-align:right;font-size:13px}
+.setting-unit{display:flex;align-items:center;gap:9px;width:100%;color:var(--secondary)}
+.setting-unit span{flex:none}
+.theme-preview{margin-top:10px;border:1px solid var(--stroke);border-radius:10px;padding:12px;display:flex;align-items:center;gap:14px;background:var(--card);color:var(--secondary);font-size:13px}
+.theme-preview-sample{width:116px;height:66px;flex:none;border-radius:7px;background:#19191c;color:#eee;border:1px solid #7774;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.theme-preview-sample::before{content:'';position:absolute;inset:0;background:linear-gradient(145deg,#897eac,#ce99a7 50%,#627f9a);opacity:var(--preview-opacity)}
+.theme-preview-sample.is-light{background:#fff;color:#252529}.theme-preview-sample span{position:relative;background:inherit;border-radius:4px;padding:5px 12px;z-index:1;font-weight:600}
+@media(max-width:650px){.settings-rows{padding:0 12px}.settings-rows :deep(.el-form-item){grid-template-columns:1fr;gap:8px;padding:13px 0;min-height:auto}.settings-rows :deep(.el-form-item__label){font-size:13px}.settings-rows :deep(.el-switch){margin-left:0}.theme-preview{align-items:flex-start}.theme-preview-sample{width:96px}}
 </style>

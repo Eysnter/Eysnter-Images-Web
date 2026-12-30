@@ -18,6 +18,8 @@
                     <el-input v-model="settings.cloudflareApiToken.CF_API_KEY" :disabled="settings.cloudflareApiToken.fixed" type="password" show-password autocomplete="new-password"></el-input>
                 </el-form-item>
             </el-form>
+        </div>
+        <div class="first-settings">
             <h3 class="first-title">{{ $t('sysOthers.randomImageApi') }}
                 <el-tooltip :content="$t('sysOthers.randomImageApiTooltip')" placement="right">
                     <font-awesome-icon icon="question-circle" style="margin-left: 5px; cursor: pointer;"/>
@@ -37,6 +39,8 @@
                     <el-input v-model="settings.randomImageAPI.allowedDir" :disabled="settings.randomImageAPI.fixed"></el-input>
                 </el-form-item>
             </el-form>
+        </div>
+        <div class="first-settings">
             <h3 class="first-title">{{ $t('sysOthers.publicBrowse') }}
                 <el-tooltip :content="$t('sysOthers.publicBrowseTooltip')" placement="right" raw-content>
                     <font-awesome-icon icon="question-circle" style="margin-left: 5px; cursor: pointer;"/>
@@ -60,6 +64,8 @@
                     <el-input v-model="settings.publicBrowse.allowedDir" :disabled="settings.publicBrowse.fixed" placeholder="wallpaper,photos,album"></el-input>
                 </el-form-item>
             </el-form>
+        </div>
+        <div class="first-settings">
             <h3 class="first-title">{{ $t('sysOthers.webdav') }}
                 <el-tooltip :content="$t('sysOthers.webdavTooltip')" placement="right" raw-content>
                     <font-awesome-icon icon="question-circle" style="margin-left: 5px; cursor: pointer;"/>
@@ -100,7 +106,7 @@
 
     
         <!-- 悬浮保存按钮 -->
-        <FloatingSaveButton :show="!loading" :loading="saving" :dirty="hasUnsavedChanges" @click="saveSettings" />
+        <FloatingSaveButton inline :show="!loading" :loading="saving" :dirty="hasUnsavedChanges" @click="saveSettings" />
     </div>
 </template>
 

@@ -95,7 +95,7 @@
             </el-form>
 
 
-            <FloatingSaveButton :show="!loading && !providerDialogVisible && !modelDialogVisible" :loading="saving" :dirty="hasUnsavedChanges" @click="save" />
+            <FloatingSaveButton inline :show="!loading && !providerDialogVisible && !modelDialogVisible" :loading="saving" :dirty="hasUnsavedChanges" @click="save" />
         </div>
         <el-alert v-else-if="loadError" :title="loadError" :type="unsupported ? 'warning' : 'error'" :closable="false" />
         <el-dialog v-model="providerDialogVisible" :title="$t(editingProvider ? 'sysAI.editProvider' : 'sysAI.addProvider')" width="min(600px, 90vw)" class="ai-dialog" destroy-on-close @closed="providerDraft = null">

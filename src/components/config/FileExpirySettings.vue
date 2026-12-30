@@ -1,5 +1,5 @@
 <template>
-    <div class="file-expiry-settings first-settings" v-loading="loading">
+    <div v-if="loading || settings.fileExpiry" class="file-expiry-settings first-settings" v-loading="loading">
         <template v-if="settings.fileExpiry">
             <h3 class="first-title">{{ $t('fileExpiry.title') }}
                 <el-tooltip placement="top">
