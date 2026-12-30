@@ -1,5 +1,15 @@
 export const languages = ['简体中文', 'English', '日本語', '한국어', '繁體中文（香港）', '繁體中文（台灣）'];
 const labels = `uncalibrated 未校准|Uncalibrated|未調整|미보정|未校準|未校準
+curated 相册顺序|Album order|アルバム順|앨범 순서|相簿順序|相簿順序
+albumNavigation 图库浏览|Browse gallery|ギャラリー閲覧|갤러리 탐색|瀏覽圖庫|瀏覽圖庫
+allPhotos 全部图片|All photos|すべての写真|모든 사진|全部相片|全部相片
+albums 相册|Albums|アルバム|앨범|相簿|相簿
+albumIntro 按主题浏览摄影作品|Explore photos by collection|テーマ別に写真を閲覧|모음별 사진 탐색|按主題瀏覽攝影作品|依主題瀏覽攝影作品
+albumPhotos 张照片|photos|枚|장의 사진|張照片|張相片
+albumUnavailable 相册不可用，请重试或返回图库|Album unavailable; retry or return to gallery|アルバムを表示できません|앨범을 사용할 수 없습니다|相簿無法使用，請重試或返回圖庫|相簿無法使用，請重試或返回圖庫
+noAlbums 暂无公开相册|No public albums yet|公開アルバムはありません|공개 앨범 없음|暫無公開相簿|暫無公開相簿
+loadMorePhotos 加载更多照片|Load more photos|写真をさらに読み込む|사진 더 보기|載入更多照片|載入更多相片
+retry 重试|Retry|再試行|다시 시도|重試|重試
 grid 瀑布流|Masonry|タイル|타일|瀑布流|瀑布流
 list 列表视图|List|リスト|목록|列表檢視|清單檢視
 search 搜索和筛选|Search & filter|検索と絞り込み|검색 및 필터|搜尋和篩選|搜尋與篩選

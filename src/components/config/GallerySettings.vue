@@ -23,43 +23,31 @@
             <div><label v-for="dir in folderOptions" :key="dir"><input type="checkbox" v-model="hidden" :value="dir" :disabled="saving" /><Folder :size="16" /><span>{{ dir }}</span></label></div>
           </details>
           <div class="gs-save settings-publish-row">
-            <div><strong>{{ current }}</strong><span>{{ mode==='off'?'首页将隐藏全部图片':'预计展示 '+count+' 张图片' }} · {{hasUnsavedChanges?'未保存':'当前配置'}}</span></div>
+            <div><strong>{{ current }}</strong><span>{{ mode==='off'?'首页将隐藏全部图片':configDirty?'保存后重新统计展示数量':'当前展示 '+summary.displayedCount+' 张图片' }} · {{configDirty?'未保存':'当前配置'}}</span></div>
             <div class="publish-actions">
-              <button v-if="hasUnsavedChanges" type="button" class="gallery-discard" :disabled="saving" @click="discardDraft">撤销修改</button>
-              <button type="button" :disabled="saving || !hasUnsavedChanges || !mode || (mode==='folder' && !folders.includes(folder))" @click="save">{{saving?'保存中…':'保存展示设置'}}</button>
+              <button v-if="configDirty" type="button" class="gallery-discard" :disabled="saving" @click="discardDraft">撤销修改</button>
+              <button type="button" :disabled="saving || !configDirty || !mode || (mode==='folder' && !folders.includes(folder))" @click="save">{{saving?'保存中…':'保存展示设置'}}</button>
             </div>
           </div>
         </section>
         <section class="gs-curate gs-display-select gallery-picker">
-          <header class="picker-heading"><div><h2>图片管理</h2><p>从同一图库管理展示与收藏。两种操作互不影响，收藏和图片直链仍保留。</p></div></header>
+          <header class="picker-heading"><div><h2>图片展示与相册</h2><p>按原始文件夹或照片专题管理；相册引用图片，不复制原文件。</p></div></header>
           <div class="picker-tabs" aria-label="管理方式">
-            <button :aria-pressed="curationMode==='display'" :disabled="saving" @click="curationMode='display'"><Eye /> 首页展示 <span>{{files.filter(f=>f.displayed).length}} / {{files.length}}</span></button>
-            <button :aria-pressed="curationMode==='favorites'" :disabled="saving" @click="curationMode='favorites'"><Heart /> 收藏 <span>{{files.filter(f=>f.favorite).length}} / {{files.length}}</span></button>
+            <button :aria-pressed="curationMode==='display'" :disabled="saving || albumPanel?.saving" @click="setCurationMode('display')"><Eye /> 首页展示 <span>{{summary.displayedCount}} / {{summary.allCount}}</span></button>
+            <button :aria-pressed="curationMode==='favorites'" :disabled="saving || albumPanel?.saving" @click="setCurationMode('favorites')"><Heart /> 收藏 <span>{{summary.favoriteCount}}</span></button>
+            <button :aria-pressed="curationMode==='albums'" :disabled="saving || albumPanel?.saving" @click="setCurationMode('albums')"><Images /> 相册</button>
           </div>
-          <p class="picker-hint">{{curationMode==='display'?'首次修改展示会切换为手动选图，之后新上传的图片不会自动展示。':'点击爱心保存收藏；当首页采用收藏模式时，将立即影响访客看到的图片。'}}</p>
-          <div class="gs-filter">
-            <input v-if="curationMode==='display'" v-model="displayQuery" type="search" placeholder="搜索图片名称或目录" aria-label="搜索手动展示图片" />
-            <input v-else v-model="query" type="search" placeholder="搜索图片名称或目录" aria-label="搜索收藏图片" />
-            <button v-if="curationMode==='display'" :aria-pressed="displayOnly" @click="displayOnly=!displayOnly"><Eye /> 仅已展示</button>
-            <button v-else :aria-pressed="liked" @click="liked=!liked"><Heart /> 仅看收藏</button>
-          </div>
-          <div v-if="curationMode==='display'" class="gs-selection-actions">
-            <button :disabled="saving || !displayMatches.length" @click="toggleVisible">选择/取消当前页</button>
-            <button :disabled="saving || !checked.length || hasUnsavedChanges" @click="applySelection(true)">展示所选</button>
-            <button :disabled="saving || !checked.length || hasUnsavedChanges" @click="applySelection(false)">取消所选展示</button>
-            <span role="status">已选择 {{checked.length}} 张</span>
-            <span v-if="hasUnsavedChanges">先保存或撤销上方展示方式修改</span>
-          </div>
-          <div class="gs-grid">
-            <button v-for="f in visibleMatches.slice(0,visibleLimit)" :key="f.name" :disabled="saving" :aria-pressed="curationMode==='display'?checked.includes(f.name):f.favorite" :title="f.name" @click="curationMode==='display'?toggleChecked(f.name):heart(f)">
-              <img :src="previewUrl(adminSrc(f.name),f.metadata?.Preview,150)" loading="lazy" alt="" @error="fallbackImage($event,adminSrc(f.name))" />
-              <span>{{ f.name }}<small class="gs-display-status">{{curationMode==='display'?(f.displayed?'已展示':'未展示'):(f.favorite?'已收藏':'未收藏')}}</small></span>
-              <template v-if="curationMode==='display'"><Check v-if="checked.includes(f.name)" /><Eye v-else-if="f.displayed" /><EyeOff v-else /></template>
-              <Heart v-else :fill="f.favorite?'currentColor':'none'" />
-            </button>
-          </div>
-          <p v-if="!visibleMatches.length" class="picker-empty">没有匹配图片，请调整搜索或筛选条件。</p>
-          <button v-if="visibleMatches.length>visibleLimit" type="button" @click="loadMore">加载更多</button>
+          <template v-if="curationMode!=='albums'">
+            <p class="picker-hint">{{curationMode==='display'?'按目录或分页选图，首次修改展示会切换为手动模式；之后新上传的图片不会自动展示。':'点击爱心保存收藏；当首页采用收藏模式时，将影响访客看到的图片。'}}</p>
+            <GalleryImagePicker :key="curationMode" v-model="checked" :mode="curationMode" :disabled="saving" :refresh-key="pickerRefresh" @summary="updateSummary" @favorite="heart" @folder-action="applyFolderSelection">
+              <template v-if="curationMode==='display'" #actions>
+                <button type="button" :disabled="saving || !checked.length || configDirty" @click="applySelection(true)">展示所选</button>
+                <button type="button" :disabled="saving || !checked.length || configDirty" @click="applySelection(false)">取消所选展示</button>
+              </template>
+            </GalleryImagePicker>
+            <p v-if="configDirty && curationMode==='display'" class="picker-hint">请先保存或撤销上方展示方式修改。</p>
+          </template>
+          <AlbumManager v-else ref="albumPanel" :refresh-key="pickerRefresh" />
         </section>
       </template>
       <template v-else>
@@ -85,10 +73,12 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Folder, Images, Heart, Eye, EyeOff, Check } from 'lucide-vue-next';
+import GalleryImagePicker from './GalleryImagePicker.vue';
+import AlbumManager from './AlbumManager.vue';
 import { ElMessage } from 'element-plus';
 import api from '@/utils/axios';
 import { source } from '../galleryData';
-import { previewUrl, fallbackImage } from '../gallerySources';
+
 import { attachPreviews } from '@/utils/upload/galleryPreviews';
 const props=defineProps({section:{type:String,default:'gallery'}});
 const section=computed(()=>props.section);
@@ -110,57 +100,54 @@ const ready = ref(false),
   mode = ref(''),
   folder = ref(''),
   current = ref(''),
-  liked = ref(false),
-  query = ref(''),
-  limit = ref(48);
+  summary = ref({allCount:0,displayedCount:0,favoriteCount:0});
 const endpoint = '/api/manage/gallery';
 const curationMode=ref('display');
 const savedConfig=ref(null);
 const draftConfig=()=>({mode:mode.value,folder:folder.value,hidden:[...hidden.value].sort()});
-const hasUnsavedChanges=computed(()=>!!savedConfig.value && JSON.stringify(draftConfig())!==JSON.stringify(savedConfig.value));
+const configDirty=computed(()=>!!savedConfig.value && JSON.stringify(draftConfig())!==JSON.stringify(savedConfig.value));
 function discardDraft(){if(!savedConfig.value)return;mode.value=savedConfig.value.mode;folder.value=savedConfig.value.folder;hidden.value=[...savedConfig.value.hidden]}
-const checked = ref([]), displayQuery = ref(''), displayOnly = ref(false), displayLimit = ref(48);
-const displayMatches = computed(() => files.value.filter(f => (!displayOnly.value || f.displayed) && f.name.toLowerCase().includes(displayQuery.value.toLowerCase())));
-function toggleChecked(name) {
-  checked.value = checked.value.includes(name) ? checked.value.filter(id => id !== name) : [...checked.value, name];
+const checked=ref([]),pickerRefresh=ref(0),albumPanel=ref(null);
+const hasUnsavedChanges=computed(()=>configDirty.value||checked.value.length>0||!!albumPanel.value?.hasUnsavedChanges);
+const busy=computed(()=>saving.value||!!albumPanel.value?.saving);
+const folderOptions=computed(()=>[...new Set([...folders.value,...hidden.value])].sort());
+function updateSummary(data){
+  summary.value={allCount:data.allCount ?? 0,displayedCount:data.displayedCount ?? 0,favoriteCount:data.favoriteCount ?? 0};
+  if(Array.isArray(data.folders))folders.value=data.folders;
 }
-function toggleVisible() {
-  const page = displayMatches.value.slice(0, displayLimit.value).map(f => f.name);
-  const all = page.every(name => checked.value.includes(name));
-  checked.value = all ? checked.value.filter(name => !page.includes(name)) : [...new Set([...checked.value, ...page])];
+function setCurationMode(mode){
+  if(mode===curationMode.value||busy.value)return;
+  if(albumPanel.value?.hasUnsavedChanges&&!window.confirm('相册有未保存的修改，确定离开吗？'))return;
+  curationMode.value=mode;
 }
 async function applySelection(selected) {
-  if (saving.value || !checked.value.length || hasUnsavedChanges.value) return;
-  if (checked.value.length > 500) { ElMessage.warning('每次最多选择500张，请分批操作'); return; }
-  saving.value = true;
-  try {
-    await api.post(endpoint, { action: 'selection', names: checked.value, selected });
-    checked.value = [];
+  if(saving.value||!checked.value.length||configDirty.value)return;
+  if(checked.value.length>500){ElMessage.warning('每次最多选择500张，请分批操作');return}
+  saving.value=true;
+  try{
+    await api.post(endpoint,{action:'selection',names:checked.value,selected});
+    checked.value=[];
     await load();
-    ElMessage.success(selected ? '已展示所选图片' : '已取消所选图片展示');
-  } catch (err) { ElMessage.error(err.response?.data?.error || '设置未保存，请检查图片是否被目录排除或刷新重试'); }
-  finally { saving.value = false; }
+    pickerRefresh.value++;
+    ElMessage.success(selected?'已展示所选图片':'已取消所选图片展示');
+  }catch(err){ElMessage.error(err.response?.data?.error||'设置未保存，请检查图片是否被目录排除或刷新重试')}
+  finally{saving.value=false}
 }
-const matches = computed(() =>
-  files.value.filter(
-    (f) => (!liked.value || f.favorite) && f.name.toLowerCase().includes(query.value.toLowerCase()),
-  ),
-);
-const visibleMatches=computed(()=>curationMode.value==='display'?displayMatches.value:matches.value);
-const visibleLimit=computed(()=>curationMode.value==='display'?displayLimit.value:limit.value);
-function loadMore(){if(curationMode.value==='display')displayLimit.value+=48;else limit.value+=48}
-const folderOptions = computed(() => [...new Set([...folders.value, ...hidden.value])].sort());
-const count = computed(
-  () =>
-    files.value.filter(
-      (f) =>
-        !hidden.value.some(dir => f.name.startsWith(dir + '/')) && (mode.value === 'all' ||
-        (mode.value === 'folder' && folder.value && f.name.startsWith(folder.value + '/')) ||
-        (mode.value === 'favorites' && f.favorite) || (mode.value === 'manual' && f.displayed)),
-    ).length,
-);
+async function applyFolderSelection({folder,recursive,selected}){
+  if(saving.value)return;if(configDirty.value){ElMessage.warning('请先保存或撤销展示方式修改');return}
+  const label=(folder||'根目录')+(recursive?'（包含子目录）':'（仅本级）');
+  if(!window.confirm((selected?'展示':'取消展示')+' '+label+' 内所有符合条件的图片？'))return;
+  saving.value=true;
+  try{
+    const {data}=await api.post(endpoint,{action:'selectionFolder',folder,recursive,selected});
+    checked.value=checked.value.filter(name=>!(data.names||[]).includes(name));
+    await load();pickerRefresh.value++;
+    ElMessage.success('已更新 '+(data.names?.length||0)+' 张图片');
+  }catch(err){ElMessage.error(err.response?.data?.error||'目录操作失败，请刷新重试')}
+  finally{saving.value=false}
+}
 const src = (name) => source(location.origin + '/file/' + name.split('/').map(encodeURIComponent).join('/'));
-const adminSrc = name => src(name) + '?from=admin';
+
 const candidates = computed(() => files.value.filter(f => f.canPreview));
 const processing = ref(false), stopping = ref(false), progress = ref('');
 onBeforeUnmount(() => { stopping.value = true; });
@@ -214,10 +201,11 @@ function sync(config) {
 async function load() {
   error.value = '';
   try {
-    const { data } = await api.get(endpoint);
+    const { data } = await api.get(endpoint,section.value==='performance'?{}:{params:{page:1,pageSize:1}});
     sync(data.config);
-    files.value = data.files;
-    folders.value = data.folders;
+    if(section.value==='performance')files.value=data.files||[];
+    else updateSummary(data);
+    folders.value=data.folders||[];
     ready.value = true;
   } catch {
     error.value = '无法读取图库设置，请检查登录状态及后端版本。';
@@ -229,6 +217,7 @@ async function save() {
     const { data } = await api.post(endpoint, { action: 'publish', mode: mode.value, folder: folder.value, hiddenFolders: hidden.value });
     sync(data.config);
     await load();
+    pickerRefresh.value++;
     ElMessage.success('首页展示已更新');
   } catch {
     ElMessage.error('保存失败，请刷新后重试');
@@ -241,13 +230,14 @@ async function heart(f) {
   try {
     const { data } = await api.post(endpoint, { action: 'favorite', name: f.name, favorite: !f.favorite });
     f.favorite = data.favorite;
+    pickerRefresh.value++;
   } catch {
     ElMessage.error('收藏未保存');
   } finally {
     saving.value = false;
   }
 }
-defineExpose({hasUnsavedChanges,saving,processing});
+defineExpose({hasUnsavedChanges,saving:busy,processing});
 onMounted(()=>{load();if(section.value==='performance')inspectCache()});
 </script>
 

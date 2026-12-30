@@ -1,6 +1,6 @@
 <template>
   <header class="photo-bar" @keydown.esc="menu = ''">
-    <GalleryIdentity :owner="owner" :count="filtered.length" :back="t('back')" :feed="cloud.length ? feed : ''" @home="home">
+    <GalleryIdentity :owner="owner" :count="albumCatalog ? albums.length : filtered.length" :back="t('back')" :feed="cloud.length ? feed : ''" @home="home">
       <button v-if="sample && !upload" class="sample" @click="hideDemo">{{ t('demo') }} ×</button>
     </GalleryIdentity>
     <div class="photo-actions">
@@ -15,15 +15,15 @@
         <Heart :fill="isFavorites ? 'currentColor' : 'none'" />
       </button>
       <template v-if="!upload">
-        <div class="layouts">
+        <div v-if="!albumCatalog" class="layouts">
           <button :aria-pressed="!prefs.list" :title="t('grid')" @click="prefs.list = false">
             <LayoutGrid /></button
           ><button :aria-pressed="prefs.list" :title="t('list')" @click="prefs.list = true">
             <ListOrdered />
           </button>
         </div>
-        <button :title="t('search')" @click="showSearch"><Search /></button>
-        <button :title="t('view')" @click="toggle('view')"><Grid2X2 /></button>
+        <button v-if="!albumCatalog" :title="t('search')" @click="showSearch"><Search /></button>
+        <button v-if="!albumCatalog" :title="t('view')" @click="toggle('view')"><Grid2X2 /></button>
         <button :title="t('language')" @click="toggle('lang')"><Languages /></button>
       </template>
       <button
@@ -52,9 +52,8 @@
           {{ t('originalWall') }}<Check v-if="prefs.original" />
         </button>
         <small>{{ t('order') }}</small>
-        <button v-for="(k, i) in ['new', 'old']" :key="k" @click="prefs.old = !!i">
-          <ArrowDownWideNarrow v-if="!i" /><ArrowUpNarrowWide v-else />{{ t(k)
-          }}<Check v-if="!!i === prefs.old" />
+        <button v-for="k in (albumId ? ['curated','new','old'] : ['new','old'])" :key="k" @click="setPhotoOrder(k)">
+          <ListOrdered v-if="k==='curated'" /><ArrowDownWideNarrow v-else-if="k==='new'" /><ArrowUpNarrowWide v-else />{{ t(k) }}<Check v-if="photoOrder===k" />
         </button>
         <hr />
         <small>{{ t('cols') }}</small>
@@ -94,11 +93,23 @@
     </section>
   </header>
   <main v-show="!upload" class="photos">
+    <nav v-if="!isFavorites" class="album-nav" :aria-label="t('albumNavigation')">
+      <button type="button" :aria-pressed="!albumCatalog && !albumId" @click="showAllPhotos"><LayoutGrid />{{t('allPhotos')}}</button>
+      <button type="button" :aria-pressed="albumCatalog || !!albumId" @click="showAlbumCatalog"><Images />{{t('albums')}}</button>
+    </nav>
+    <PublicAlbumBrowser v-if="albumCatalog" :albums="albums" :loading="albumLoading" :error="albumError" :t="t" @open="showAlbum" @retry="refreshCurrent"/>
+    <template v-else>
+    <section v-if="albumId" class="album-heading">
+      <button type="button" class="album-back" @click="showAlbumCatalog"><ArrowLeft />{{t('albums')}}</button>
+      <h1>{{ displayAlbum?.title || t('albums') }}</h1>
+      <p v-if="displayAlbum?.description">{{displayAlbum.description}}</p>
+      <span v-if="displayAlbum" class="album-member-count">{{albumPhotos.length}} / {{albumTotal}} {{t('albumPhotos')}}</span>
+    </section>
     <div class="heart-title" v-if="isFavorites">
       <button @click="switchFavorites">← 返回图库</button><strong><Heart /> 收藏图片</strong
       ><span>{{ ownerSession ? '站主收藏' : '当前浏览器' }} · {{ photos.length }}</span>
     </div>
-    <p class="gallery-error" v-if="loadError">图库暂时无法读取 <button @click="loadCloud">重试</button></p>
+    <p class="gallery-error" v-if="photoError" role="alert">{{albumId ? t('albumUnavailable') : t('failed')}} <button @click="refreshCurrent">{{t('retry')}}</button></p>
     <div v-if="chips.length" class="g-chips">
       <button v-for="chip in chips" :key="chip.text" @click="chip.remove">{{ chip.text }} ×</button
       ><button @click="reset">{{ t('reset') }}</button>
@@ -153,11 +164,15 @@
       </div>
     </div>
     <div v-else class="photo-empty">
-      <p>{{ t(loading ? 'loading' : 'empty') }}</p>
-      <button v-if="!loading" @click="chips.length ? reset() : $emit('toggle')">
+      <p v-if="!photoError">{{ t(photoLoading ? 'loading' : 'empty') }}</p>
+      <button v-if="!photoLoading && !photoError && !albumId" @click="chips.length ? reset() : $emit('toggle')">
         {{ t(chips.length ? 'reset' : 'add') }}
       </button>
     </div>
+    <div v-if="albumId && albumHasMore && !albumError" class="album-more">
+      <button type="button" :disabled="albumLoading" @click="loadMoreAlbums">{{albumLoading ? t('loading') : t('loadMorePhotos')}}</button>
+    </div>
+    </template>
   </main>
   <dialog
     ref="search"
@@ -209,7 +224,7 @@
     :items="sequence"
     :t="t"
     :link="permalink(active)"
-    :shared="cloud.includes(active) || sample"
+    :shared="!!albumId || cloud.includes(active) || sample"
     :favorite="liked(active)"
     @favorite="heart"
     :note="note(active)"
@@ -222,6 +237,8 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import GalleryIdentity from './GalleryIdentity.vue';
+import PublicAlbumBrowser from './PublicAlbumBrowser.vue';
+import { albumRoute, usePublicAlbums, orderAlbumPhotos } from './publicAlbums';
 import {
   Heart,
   Camera,
@@ -239,7 +256,7 @@ import {
   ListFilter,
   Star,
   Tag,
-  Image as Picture, Eye, EyeOff,
+  Image as Picture, Eye, EyeOff, Images, ArrowLeft,
 } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import { registerGalleryCache, galleryPage } from './galleryCache';
@@ -326,10 +343,23 @@ const ownerSession = ref(false),
   pending = ref(false);
 const guest = ref(readJSON('gallery.visitorHearts', []));
 const isFavorites = computed(() => route.name === 'favorites');
-const sample = computed(() => demo.length > 0 && unset.value && !loading.value && !dismissed.value && !cloud.value.length);
+const albumView = computed(()=>albumRoute(route));
+const albumCatalog = computed(()=>albumView.value.catalog);
+const albumId = computed(()=>albumView.value.id);
+const {albums,album:currentAlbum,photos:albumPhotos,total:albumTotal,loading:albumLoading,error:albumError,hasMore:albumHasMore,clear:clearAlbums,loadCatalog,loadAlbum,loadMore:loadMoreAlbums} = usePublicAlbums(api);
+const displayAlbum=computed(()=>currentAlbum.value?.id===albumId.value ? currentAlbum.value : null);
+const albumOrder=ref('curated');
+const photoOrder=computed(()=>albumId.value ? albumOrder.value : (prefs.old?'old':'new'));
+function setPhotoOrder(k){if(albumId.value)albumOrder.value=k;else prefs.old=k==='old';}
+const photoLoading=computed(()=>albumId.value ? albumLoading.value : loading.value);
+const photoError=computed(()=>albumId.value ? albumError.value : loadError.value);
+function showAllPhotos(){menu.value='';if(albumCatalog.value||albumId.value) router.push({name:'home',query:{}});}
+function showAlbumCatalog(){menu.value='';if(!albumCatalog.value)router.push({name:'home',query:{albums:'1'}});}
+function showAlbum(id){menu.value='';router.push({name:'home',query:{album:id}});}
+const sample = computed(() => !albumCatalog.value && !albumId.value && demo.length > 0 && unset.value && !loading.value && !dismissed.value && !cloud.value.length);
 const base = computed(() => (sample.value ? demo : cloud.value));
 const photos = computed(() =>
-  !isFavorites.value
+  albumCatalog.value ? [] : albumId.value ? (currentAlbum.value?.id===albumId.value ? albumPhotos.value : []) : !isFavorites.value
     ? base.value
     : ownerSession.value
       ? [...collection.value, ...demo.filter((p) => sample.value && guest.value.includes(p.id))]
@@ -339,7 +369,7 @@ function switchFavorites() {
   menu.value = '';
   router.push(isFavorites.value ? '/' : '/favorites');
 }
-const isDisplayed = item => cloud.value.some(p => p.key === item.key);
+const isDisplayed = item => (albumId.value ? albumPhotos.value : cloud.value).some(p => p.key === item.key);
 async function changeDisplay(item) {
   if (!ownerSession.value || !item.key || pending.value) return;
   pending.value = true;
@@ -347,7 +377,7 @@ async function changeDisplay(item) {
     const selected = !isDisplayed(item);
     await api.post('/api/manage/gallery', { action:'selection', names:[item.key], selected });
     if (!selected) cloud.value = cloud.value.filter(p => p.key !== item.key);
-    await loadCloud();
+    await refreshCurrent();
     ElMessage.success(selected ? '已公开展示' : '已取消公开展示');
   } catch { ElMessage.error('展示设置未保存，请刷新后重试'); }
   finally { pending.value = false; }
@@ -367,7 +397,7 @@ async function heart(item) {
       collection.value = favorite
         ? [item, ...collection.value]
         : collection.value.filter((p) => p.key !== item.key);
-      if (!favorite && !isFavorites.value) await loadCloud();
+      if (!favorite && !isFavorites.value) await refreshCurrent();
     } catch {
       ElMessage.error('收藏未保存，请确认登录状态。');
       return;
@@ -399,6 +429,7 @@ const filtered = computed(() => {
       note(p).rating >= filters.rating &&
       (!filters.tags.length || filters.tags[filters.all ? 'every' : 'some']((s) => note(p).tags.includes(s))),
   );
+  if (albumId.value) return orderAlbumPhotos(result, albumOrder.value);
   if (!sample.value) result.sort((a, b) => ((a.time || 0) - (b.time || 0)) * (prefs.old ? 1 : -1));
   else if (prefs.old) result.reverse();
   return result;
@@ -538,7 +569,7 @@ function close() {
   router.replace({ query: { ...route.query, photo: undefined } });
 }
 function home() {
-  if (props.upload || isFavorites.value) return router.push('/');
+  if (props.upload || isFavorites.value || albumCatalog.value || albumId.value) return router.push('/');
   reset();
   prefs.list = false;
   menu.value = '';
@@ -614,12 +645,31 @@ async function loadCloud(retry = true) {
     if (id === requestId) loading.value = false;
   }
 }
+async function refreshCurrent() {
+  if (albumCatalog.value || albumId.value) {
+    const id=++requestId;
+    ownerSession.value=false;collection.value=[];
+    void loadOwner(id);
+    if(albumCatalog.value)return loadCatalog();
+    const selected=albumId.value, target=route.query.photo;
+    await loadAlbum(selected);
+    // Reloading a deep link opened after pagination should still resolve the photo.
+    while(target && albumId.value===selected && albumHasMore.value && !albumLoading.value && !albumPhotos.value.some(p=>p.id===target)){
+      const previous=albumPhotos.value.length;
+      await loadMoreAlbums();
+      if(albumPhotos.value.length===previous)break;
+    }
+    return;
+  }
+  clearAlbums();
+  return loadCloud();
+}
 function refresh() {
-  if (!document.hidden) loadCloud();
+  if (!document.hidden) refreshCurrent();
 }
 onMounted(() => {
   registerGalleryCache();
-  loadCloud();
+  refreshCurrent();
   resize();
   window.addEventListener('resize', resize);
   document.addEventListener('pointerdown', outside);
@@ -628,21 +678,35 @@ onMounted(() => {
 onBeforeUnmount(() => {
   observer?.disconnect();
   requestId++;
+  clearAlbums();
   window.removeEventListener('resize', resize);
   document.removeEventListener('pointerdown', outside);
   document.removeEventListener('visibilitychange', refresh);
 });
 watch(
-  () => route.name,
+  [() => route.name, () => route.query.album, () => route.query.albums],
   () => {
+    albumOrder.value='curated';
     if(chips.value.length) reset();
-    loadCloud();
+    refreshCurrent();
   },
 );
-defineExpose({ readLocal: loadCloud });
+defineExpose({ readLocal: refreshCurrent });
 </script>
 
 <style scoped>
+.album-nav {display:flex;align-items:center;gap:22px;padding:0 18px;border-bottom:1px solid var(--stroke);background:var(--surface)}
+.album-nav button {display:flex;align-items:center;gap:7px;padding:12px 2px;color:var(--secondary);font-size:13px;white-space:nowrap;border-bottom:2px solid transparent;min-height:42px;box-sizing:border-box}
+.album-nav button[aria-pressed=true]{color:var(--ink);font-weight:650;border-bottom-color:var(--accent)}
+.album-nav svg {width:16px;height:16px}
+.album-nav button:focus-visible,.album-heading button:focus-visible,.album-more button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.album-heading {padding:24px 18px 20px;text-align:left;overflow-wrap:anywhere}
+.album-heading h1 {font-size:clamp(22px,3vw,35px);line-height:1.15;margin:14px 0 8px;letter-spacing:-.035em;color:var(--ink)}
+.album-heading p{color:var(--secondary);margin:0 0 10px;max-width:75ch;line-height:1.6;white-space:pre-wrap}
+.album-heading .album-back{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--secondary)}
+.album-back svg {width:16px;height:16px}.album-member-count{color:var(--secondary);font-size:12px;font-variant-numeric:tabular-nums}
+.album-more{text-align:center;padding:28px 12px 40px}.album-more button{padding:10px 22px;border:1px solid var(--stroke);border-radius:7px;color:var(--ink);background:var(--card)}.album-more button:disabled{opacity:.5;cursor:wait}
+@media(max-width:600px){.album-nav{padding:0 12px;gap:18px}.album-heading{padding:16px 12px}}
 .shot-display {position:absolute;right:50px;top:10px;z-index:2;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;cursor:pointer}
 .shot-display svg {width:17px;height:17px}
 .shot-display:focus-visible {outline:2px solid currentColor;outline-offset:2px}

@@ -1,5 +1,6 @@
 import { reactive } from 'vue';
 import exifr from 'exifr';
+import { galleryOriginalUrl } from './gallerySources';
 export const source = (url) =>
   process.env.NODE_ENV === 'development' && url.startsWith(location.origin + '/file/')
     ? '/api' + url.slice(location.origin.length)
@@ -72,7 +73,7 @@ function pump() {
     });
 }
 async function read(p,headOnly) {
-  const response = await fetch(source(p.url), { headers:headOnly?{Range:'bytes=0-131071'}:{}, cache: 'force-cache', signal: AbortSignal.timeout(18000) });
+  const response = await fetch(galleryOriginalUrl(source(p.url), p.galleryRevision), { headers:headOnly?{Range:'bytes=0-131071'}:{}, cache: p.galleryRevision ? 'no-store' : 'force-cache', signal: AbortSignal.timeout(18000) });
   if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return;
   p.bytes = Number(response.headers.get('content-range')?.split('/').pop()) || Number(response.headers.get('content-length')) || p.bytes;
   if(headOnly && response.status!==206 && (!p.bytes || p.bytes>131072)){await response.body?.cancel();return;}
