@@ -549,7 +549,7 @@
     "dupScan": "Duplicate content scan",
     "dupScanScanning": "Scanning...",
     "dupScanTooltip": "Scan indexed files to find matching content",
-    "dupScanUnsupportedTooltip": "Only available on Docker / Node.js server deployments; unsupported in the current environment",
+    "dupScanUnsupportedTooltip": "Duplicate scan capability is not available in this deployment.",
     "dupScanReportTitle": "Duplicate content scan report",
     "dupScanSummary": "Scanned {scanned} files, {groups} duplicate groups, {redundant} redundant copies",
     "dupScanReadErrors": ", {count} failed to read",
@@ -573,7 +573,7 @@
     "dupScanChannel": "Channel",
     "dupScanCount": "({count} copies)",
     "dupScanFailed": "Duplicate content scan failed",
-    "dupScanUnsupported": "Duplicate scan is only available on Docker / Node.js server deployments; Workers / Pages are not supported yet",
+    "dupScanUnsupported": "Duplicate scan endpoint is unavailable; scanning cannot be performed.",
     "dupScanIncomplete": "Scan incomplete. Results cover only the scanned files.",
     "dupScanChunkErrors": "{count} index read failures.",
     "dupScanRecordErrors": "{count} record read failures.",
@@ -928,6 +928,7 @@
     "refreshPage": "Refresh Page"
   },
   "sysAI": {
+    "backendUnavailable": "AI settings are not available in this deployment; AI tagging cannot yet be configured or used.",
     "edit": "Edit",
     "editProvider": "Edit provider",
     "editModel": "Edit model",

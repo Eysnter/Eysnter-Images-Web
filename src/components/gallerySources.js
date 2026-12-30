@@ -8,7 +8,15 @@ export function previewUrl(url, preview, cssWidth, density = window.devicePixelR
 
 export function fallbackImage(event, original) {
   const img = event.target;
-  if (img.getAttribute('src') !== original) img.src = original;
+  const current = img.getAttribute('src');
+  let url;
+  try { url = new URL(current, window.location.origin); } catch { img.classList.add('unavailable'); return; }
+  // A signed/versioned gallery request may have failed because visibility was revoked.
+  // It must never fall back to the separate raw share URL.
+  if (url.searchParams.has('v') && (url.searchParams.has('galleryWidth') || url.searchParams.has('galleryOriginal')) && url.searchParams.get('from') !== 'admin') {
+    img.classList.add('unavailable'); return;
+  }
+  if (current !== original) img.src = original;
   else img.classList.add('unavailable');
 }
 
@@ -19,8 +27,13 @@ export function applyDimensions(p, width, height) {
   p.mp = ((width * height) / 1e6).toFixed(1) + ' MP';
 }
 
+export function galleryOriginalUrl(url, rev) {
+  return rev ? url + (url.includes('?') ? '&' : '?') + 'galleryOriginal=1&v=' + encodeURIComponent(rev) : url;
+}
 export function applyManifest(p, m) {
+  p.galleryRevision = m?.GalleryRevision || m?.Preview?.revision;
   p.preview = m?.Preview;
+  p.histogram = m?.Histogram?.version === 1 && m.Histogram.available === true ? {version:1,available:true} : undefined;
   if (m?.FileSizeBytes) p.bytes = Number(m.FileSizeBytes);
   applyDimensions(p, m?.Width, m?.Height);
 }

@@ -356,7 +356,7 @@
                         <font-awesome-icon icon="sync" :class="{ 'fa-spin': refreshLoading }"/>
                     </el-button>
                     <el-button
-                        v-if="currentPage === Math.ceil(filteredTableData.length / pageSize)" 
+                        v-if="hasMoreServerFiles && currentPage === totalPages"
                         type="primary" 
                         @click="loadMoreData" 
                         :loading="loading" 
@@ -581,6 +581,7 @@ data() {
     const linkPreferences = loadLinkPreferences(localStorage);
     return {
         Number: 0,
+        paginationExhausted: false,
         directFileCount: 0, // 当前目录直接子文件数量
         directFolderCount: 0, // 当前目录直接子文件夹数量
         showLogoutButton: false,
@@ -703,7 +704,13 @@ computed: {
         return Math.ceil(this.filteredTableData.length / this.pageSize) || 1;
     },
     // 展开结果按递归文件总数分页，目录模式按直接子项分页。
+    hasMoreServerFiles() {
+        if (this.paginationExhausted) return false;
+        const count = this.filteredTableData.filter(item => !item.isFolder).length;
+        return count < (this.recursiveSearchResults ? this.Number : this.directFileCount);
+    },
     realTotalPages() {
+        if (this.paginationExhausted) return this.totalPages;
         const total = this.recursiveSearchResults ? this.Number : this.directFolderCount + this.directFileCount;
         return Math.ceil(total / this.pageSize) || 1;
     },
@@ -1408,11 +1415,12 @@ methods: {
         this.copyToClipboardFallback(text);
     },
     async loadMoreData() {
+        if (this.loading || !this.hasMoreServerFiles) return;
         this.loading = true;
 
         try {
             // 传递标签参数和筛选参数到后端
-            await fileManager.loadMoreFiles(
+            const success = await fileManager.loadMoreFiles(
                 this.currentPath, 
                 this.searchKeywords,
                 this.searchIncludeTags,
@@ -1421,6 +1429,7 @@ methods: {
                 this.filters,
                 this.recursiveSearchResults
             );
+            if (!success) throw new Error('Failed to load more files');
             // 获取新的文件列表后
             await this.fetchFileList({ preserveSelection: true });
         } catch (error) {
@@ -1530,7 +1539,9 @@ methods: {
         this.selectedFiles = [];
     },
     handleBatchAction(command) {
-        if (command === 'copy') {
+        if (command === 'showGallery' || command === 'hideGallery') {
+            this.handleGallerySelection(command === 'showGallery');
+        } else if (command === 'copy') {
             this.handleBatchCopy();
         } else if (command === 'delete') {
             this.handleDelete(this.selectedFiles);
@@ -1545,6 +1556,21 @@ methods: {
         } else if (command === 'white') {
             this.handleBatchWhite();
         }
+    },
+    async handleGallerySelection(selected) {
+        const files = this.selectedFiles.filter(item => !item.isFolder && /\.(jpe?g|png|gif|webp|avif|bmp|svg)$/i.test(item.name));
+        if (!files.length || files.length !== this.selectedFiles.length || files.length > 500) {
+            this.$message.warning('请选择1至500张图片，不包含目录或其他文件'); return;
+        }
+        try {
+            const response = await fetchWithAuth('/api/manage/gallery', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action:'selection', names:files.map(file=>file.name), selected })
+            });
+            if (!response.ok) throw Error('Selection rejected');
+            this.$message.success(selected ? '已展示所选图片' : '已取消所选图片展示');
+            this.clearSelection();
+        } catch { this.$message.error('展示设置未保存，请检查权限及目录排除设置'); }
     },
     handleMove(index, key) {
         // 打开自定义移动对话框
@@ -1771,7 +1797,7 @@ methods: {
     handlePageChange(page) {
         this.currentPage = page;
         // 到最后一页时，加载更多数据
-        if (this.currentPage === Math.ceil(this.tableData.length / this.pageSize)) {
+        if (this.hasMoreServerFiles && this.currentPage === this.totalPages) {
             this.loadMoreData();
         }
     },
@@ -1856,6 +1882,7 @@ methods: {
     },
     // 加载数据直到指定页
     async loadMoreDataUntilPage(targetPage) {
+        if (this.loading || !this.hasMoreServerFiles) return;
         this.loading = true;
         try {
             // 计算目标页需要的文件数量（不包含文件夹）
@@ -1869,7 +1896,7 @@ methods: {
             const neededFileCount = Math.max(0, targetIndex - currentFolderCount - currentFileCount);
             
             if (neededFileCount > 0) {
-                await fileManager.loadMoreFiles(
+                const success = await fileManager.loadMoreFiles(
                     this.currentPath,
                     this.searchKeywords,
                     this.searchIncludeTags,
@@ -1878,6 +1905,7 @@ methods: {
                     this.filters,
                     this.recursiveSearchResults
                 );
+                if (!success) throw new Error('Failed to load more files');
                 await this.fetchFileList({ preserveSelection: true });
             }
 
@@ -2056,6 +2084,7 @@ methods: {
             this.updateStats(data.totalCount, true);
             
             // 更新直接文件和文件夹数量
+            this.paginationExhausted = data.paginationExhausted === true;
             this.directFileCount = data.directFileCount || 0;
             this.directFolderCount = data.directFolderCount || 0;
 

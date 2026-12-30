@@ -45,6 +45,29 @@
           {{ saving ? '保存中…' : '保存展示设置' }}
         </button>
       </div>
+      <section class="gs-curate gs-display-select">
+        <h2>手动展示图片 <small>{{ files.filter(f => f.displayed).length }} / {{ files.length }}</small></h2>
+        <p>首次操作将切换到手动选图，保留当前展示的图片。之后新上传的图片不会自动公开。收藏与原图直链不变。</p>
+        <div class="gs-filter">
+          <input v-model="displayQuery" type="search" placeholder="搜索图片名称或目录" aria-label="搜索手动展示图片" />
+          <button :aria-pressed="displayOnly" @click="displayOnly = !displayOnly"><Eye /> 仅已展示</button>
+        </div>
+        <div class="gs-selection-actions">
+          <button :disabled="saving || !displayMatches.length" @click="toggleVisible">选择/取消当前页</button>
+          <button :disabled="saving || !checked.length" @click="applySelection(true)">展示所选</button>
+          <button :disabled="saving || !checked.length" @click="applySelection(false)">取消所选展示</button>
+          <span role="status">已选择 {{ checked.length }} 张</span>
+        </div>
+        <div class="gs-grid">
+          <button v-for="f in displayMatches.slice(0, displayLimit)" :key="f.name" :disabled="saving" :aria-pressed="checked.includes(f.name)" :title="f.name" @click="toggleChecked(f.name)">
+            <img :src="previewUrl(adminSrc(f.name), f.metadata?.Preview, 150)" loading="lazy" alt="" @error="fallbackImage($event, adminSrc(f.name))" />
+            <span>{{ f.name }}<small class="gs-display-status">{{ f.displayed ? '已展示' : '未展示' }}</small></span>
+            <Check v-if="checked.includes(f.name)" /><Eye v-else-if="f.displayed" /><EyeOff v-else />
+          </button>
+        </div>
+        <p v-if="!displayMatches.length">没有匹配图片</p>
+        <button v-if="displayMatches.length > displayLimit" @click="displayLimit += 48">加载更多</button>
+      </section>
       <section class="gs-curate" v-if="candidates.length || progress">
         <h2>照片墙预览图 <small>待处理 {{ candidates.length }} 张</small></h2>
         <p>浏览器会逐张读取 S3 和 R2 中的旧照片，上传适合不同屏幕的 WebP 副本。会产生流量并占用额外存储，原图与链接保持不变。动图和无需缩小的图片会跳过。</p>
@@ -76,8 +99,8 @@
             :title="f.name"
             @click="heart(f)"
           >
-            <img :src="previewUrl(src(f.name), f.metadata?.Preview, 150)" loading="lazy" alt=""
-              @error="fallbackImage($event, src(f.name))" /><span>{{ f.name }}</span
+            <img :src="previewUrl(adminSrc(f.name), f.metadata?.Preview, 150)" loading="lazy" alt=""
+              @error="fallbackImage($event, adminSrc(f.name))" /><span>{{ f.name }}</span
             ><Heart :fill="f.favorite ? 'currentColor' : 'none'" />
           </button>
         </div>
@@ -90,13 +113,14 @@
 </template>
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
-import { Folder, Images, Heart, EyeOff, Check } from 'lucide-vue-next';
+import { Folder, Images, Heart, Eye, EyeOff, Check } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import api from '@/utils/axios';
 import { source } from '../galleryData';
 import { previewUrl, fallbackImage } from '../gallerySources';
 import { attachPreviews } from '@/utils/upload/galleryPreviews';
 const modes = [
+  { id: 'manual', title: '手动选图', desc: '仅展示明确选中的图片', icon: Eye },
   { id: 'folder', title: '指定文件夹', desc: '包含其子文件夹', icon: Folder },
   { id: 'all', title: '全部文件夹', desc: '包含根目录和后续上传', icon: Images },
   { id: 'favorites', title: '已收藏', desc: '仅展示站主收藏', icon: Heart },
@@ -115,6 +139,28 @@ const ready = ref(false),
   query = ref(''),
   limit = ref(48);
 const endpoint = '/api/manage/gallery';
+const checked = ref([]), displayQuery = ref(''), displayOnly = ref(false), displayLimit = ref(48);
+const displayMatches = computed(() => files.value.filter(f => (!displayOnly.value || f.displayed) && f.name.toLowerCase().includes(displayQuery.value.toLowerCase())));
+function toggleChecked(name) {
+  checked.value = checked.value.includes(name) ? checked.value.filter(id => id !== name) : [...checked.value, name];
+}
+function toggleVisible() {
+  const page = displayMatches.value.slice(0, displayLimit.value).map(f => f.name);
+  const all = page.every(name => checked.value.includes(name));
+  checked.value = all ? checked.value.filter(name => !page.includes(name)) : [...new Set([...checked.value, ...page])];
+}
+async function applySelection(selected) {
+  if (saving.value || !checked.value.length) return;
+  if (checked.value.length > 500) { ElMessage.warning('每次最多选择500张，请分批操作'); return; }
+  saving.value = true;
+  try {
+    await api.post(endpoint, { action: 'selection', names: checked.value, selected });
+    checked.value = [];
+    await load();
+    ElMessage.success(selected ? '已展示所选图片' : '已取消所选图片展示');
+  } catch (err) { ElMessage.error(err.response?.data?.error || '设置未保存，请检查图片是否被目录排除或刷新重试'); }
+  finally { saving.value = false; }
+}
 const matches = computed(() =>
   files.value.filter(
     (f) => (!liked.value || f.favorite) && f.name.toLowerCase().includes(query.value.toLowerCase()),
@@ -127,10 +173,11 @@ const count = computed(
       (f) =>
         !hidden.value.some(dir => f.name.startsWith(dir + '/')) && (mode.value === 'all' ||
         (mode.value === 'folder' && folder.value && f.name.startsWith(folder.value + '/')) ||
-        (mode.value === 'favorites' && f.favorite)),
+        (mode.value === 'favorites' && f.favorite) || (mode.value === 'manual' && f.displayed)),
     ).length,
 );
 const src = (name) => source(location.origin + '/file/' + name.split('/').map(encodeURIComponent).join('/'));
+const adminSrc = name => src(name) + '?from=admin';
 const candidates = computed(() => files.value.filter(f => f.canPreview));
 const processing = ref(false), stopping = ref(false), progress = ref('');
 onBeforeUnmount(() => { stopping.value = true; });
@@ -177,7 +224,7 @@ function sync(config) {
   current.value = mode.value
     ? '当前展示 · ' +
       modes.find((m) => m.id === mode.value)?.title +
-      (folder.value ? ' / ' + folder.value : '')
+      (mode.value === 'folder' && folder.value ? ' / ' + folder.value : '')
     : '尚未设置 · 沿用公开浏览';
 }
 async function load() {
@@ -197,6 +244,7 @@ async function save() {
   try {
     const { data } = await api.post(endpoint, { action: 'publish', mode: mode.value, folder: folder.value, hiddenFolders: hidden.value });
     sync(data.config);
+    await load();
     ElMessage.success('首页展示已更新');
   } catch {
     ElMessage.error('保存失败，请刷新后重试');
@@ -227,4 +275,7 @@ onMounted(load);
 .folder-exclusions label:hover {background:var(--inset)}
 .folder-exclusions label:has(:checked) {background:var(--tint);color:var(--accent)}
 .folder-exclusions input {accent-color:var(--accent);width:16px;height:16px;flex:none}
+.gs-selection-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.gs-display-status {display:block;font-size:11px;color:var(--secondary);margin-top:3px}
+.gs-display-select .gs-grid button[aria-pressed="true"] {outline:2px solid var(--accent);outline-offset:-2px}
 </style>

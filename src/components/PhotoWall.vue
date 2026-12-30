@@ -4,6 +4,7 @@
       <button v-if="sample && !upload" class="sample" @click="hideDemo">{{ t('demo') }} ×</button>
     </GalleryIdentity>
     <div class="photo-actions">
+      <button v-if="ownerSession && !upload" title="管理公开展示图片" aria-label="管理公开展示图片" @click="router.push('/systemConfig#gallery')"><Eye /></button>
       <button
         v-if="!upload"
         class="heart-nav"
@@ -130,7 +131,7 @@
           :fetchpriority="i === 0 ? 'high' : 'auto'"
           decoding="async"
           @load="dimensions($event, item)"
-          @error="fallbackImage($event, source(item.url))"
+          @error="fallbackImage($event, wallOriginal(item))"
         />
         <span
           ><b>{{ item.name.replace(/\.[^.]+$/, '') }}</b>
@@ -138,6 +139,9 @@
           <small>{{ [format(item), item.size, bytes(item.bytes)].filter(Boolean).join('  •  ') }}</small>
           <PhotoParams :params="item.params" />
         </span>
+        <button v-if="ownerSession && item.key" class="shot-display" :disabled="pending" :aria-pressed="isDisplayed(item)" :title="isDisplayed(item) ? '取消公开展示' : '公开展示'" :aria-label="isDisplayed(item) ? '取消公开展示' : '公开展示'" @click.stop="changeDisplay(item)">
+          <Eye v-if="isDisplayed(item)" /><EyeOff v-else />
+        </button>
         <button
           class="shot-heart"
           :aria-pressed="liked(item)"
@@ -235,7 +239,7 @@ import {
   ListFilter,
   Star,
   Tag,
-  Image as Picture,
+  Image as Picture, Eye, EyeOff,
 } from 'lucide-vue-next';
 import { ElMessage } from 'element-plus';
 import { registerGalleryCache, galleryPage } from './galleryCache';
@@ -245,7 +249,7 @@ import PhotoViewer from './PhotoViewer.vue';
 import PhotoParams from './PhotoParams.vue';
 import { translate, languages } from './photoLocale';
 import { source, record, inspect, readJSON, format, bytes, dateOf } from './galleryData';
-import { applyManifest, applyDimensions, previewUrl, fallbackImage } from './gallerySources';
+import { applyManifest, applyDimensions, previewUrl, fallbackImage, galleryOriginalUrl } from './gallerySources';
 const props = defineProps({ owner: String, upload: Boolean, zh: Boolean, history: Boolean });
 const emit = defineEmits(['toggle', 'session']);
 const github = 'https://github.com/Eysnter';
@@ -335,6 +339,19 @@ function switchFavorites() {
   menu.value = '';
   router.push(isFavorites.value ? '/' : '/favorites');
 }
+const isDisplayed = item => cloud.value.some(p => p.key === item.key);
+async function changeDisplay(item) {
+  if (!ownerSession.value || !item.key || pending.value) return;
+  pending.value = true;
+  try {
+    const selected = !isDisplayed(item);
+    await api.post('/api/manage/gallery', { action:'selection', names:[item.key], selected });
+    if (!selected) cloud.value = cloud.value.filter(p => p.key !== item.key);
+    await loadCloud();
+    ElMessage.success(selected ? '已公开展示' : '已取消公开展示');
+  } catch { ElMessage.error('展示设置未保存，请刷新后重试'); }
+  finally { pending.value = false; }
+}
 function liked(item) {
   return ownerSession.value && item.key
     ? collection.value.some((p) => p.key === item.key)
@@ -421,10 +438,16 @@ const layout = computed(() => {
   });
   return { height: Math.max(...heights), cells, col, count };
 });
+function wallOriginal(p) {
+  let url = source(p.url);
+  if (ownerSession.value && isFavorites.value && p.key && !p.galleryRevision) url += (url.includes('?') ? '&' : '?') + 'from=admin';
+  return url;
+}
 function wallSource(p) {
-  const url = source(p.url);
+  const url = wallOriginal(p);
   const target = prefs.list ? Math.max(242, 165 / (p.ratio || 1)) : layout.value.col;
-  return prefs.original ? url : previewUrl(url, p.preview, target, density.value);
+  const preview = previewUrl(url, p.preview, target, density.value);
+  return prefs.original || preview === url ? galleryOriginalUrl(url, p.galleryRevision) : preview;
 }
 function dimensions(e, p) {
   const img = e.target;
@@ -535,16 +558,30 @@ function imageRecord({ name, metadata }) {
   return p;
 }
 let requestId = 0;
+async function loadOwner(id) {
+  try {
+    const {data:session} = await api.get('/api/auth/sessionCheck');
+    if (id !== requestId) return;
+    emit('session', session.valid);
+    const owner = !!session.valid && (session.authType === 'admin' || (!session.adminRequired && session.userRequired && session.authType === 'user'));
+    if (!owner) return;
+    // Do not show controls or private favorites until the admin endpoint itself confirms access.
+    const {data} = await api.get('/api/manage/gallery');
+    if (id !== requestId) return;
+    collection.value = data.files.filter(p => p.favorite).map(imageRecord);
+    ownerSession.value = true;
+  } catch { if (id === requestId) { ownerSession.value = false; collection.value = []; } }
+}
 async function loadCloud(retry = true) {
   const id = ++requestId;
   loadError.value = false;
+  ownerSession.value = false;
+  collection.value = [];
+  // Public rendering must not wait for an independent identity request.
+  void loadOwner(id);
   try {
-    const first = galleryPage(0);
-    const [{ data: session }, initial] = await Promise.all([api.get('/api/auth/sessionCheck'), first]);
+    const initial = await galleryPage(0);
     if (id !== requestId) return;
-    emit('session', session.valid);
-    ownerSession.value = !!session.valid && (!session.adminRequired || session.authType === 'admin');
-    if (!ownerSession.value) collection.value = [];
     const all = [];
     let start = 0,
       legacy = false;
@@ -566,15 +603,11 @@ async function loadCloud(retry = true) {
       type: 'gallery-sync',
       urls: all.flatMap(p => p.preview?.revision ? p.preview.widths.map(width => previewUrl(p.url, p.preview, width, 1)) : []),
     });
-    if (ownerSession.value) {
-      const { data } = await api.get('/api/manage/gallery');
-      if (id !== requestId) return;
-      collection.value = data.files.filter((p) => p.favorite).map(imageRecord);
-    }
+
   } catch (err) {
+    if (id === requestId) { cloud.value = []; unset.value = false; }
     if (id === requestId && retry && err.response?.status === 409) return loadCloud(false);
     if (id === requestId) {
-      if ([401,403].includes(err.response?.status)) cloud.value = [];
       loadError.value = true;
     }
   } finally {
@@ -608,3 +641,9 @@ watch(
 );
 defineExpose({ readLocal: loadCloud });
 </script>
+
+<style scoped>
+.shot-display {position:absolute;right:50px;top:10px;z-index:2;width:32px;height:32px;display:grid;place-items:center;border:0;border-radius:50%;background:rgba(0,0,0,.62);color:#fff;cursor:pointer}
+.shot-display svg {width:17px;height:17px}
+.shot-display:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+</style>

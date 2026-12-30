@@ -67,7 +67,30 @@ failed 无法读取|Unavailable|利用不可|사용 불가|無法讀取|無法�
 local 仅本机|Local only|この端末のみ|기기 전용|只限本機|僅本機
 previous 上一张|Previous|前へ|이전|上一張|上一張
 next 下一张|Next|次へ|다음|下一張|下一張
-save 保存|Save|保存|저장|儲存|儲存`;
+save 保存|Save|保存|저장|儲存|儲存
+originalLoading 正在加载原图|Loading original|元画像を読み込み中|원본 불러오는 중|正在載入原圖|正在載入原圖
+originalDecoding 正在解码原图|Decoding original|元画像をデコード中|원본 디코딩 중|正在解碼原圖|正在解碼原圖
+originalDecodingHint 已接收图像，正在准备显示|Image received, preparing display|受信完了、表示準備中|수신 완료, 표시 준비 중|已接收圖像，正在準備顯示|已接收圖像，正在準備顯示
+originalCancelled 原图加载已取消|Original loading canceled|元画像の読み込みを中止|원본 로딩 취소됨|原圖載入已取消|原圖載入已取消
+originalFailed 原图加载失败|Original unavailable|元画像を読み込めません|원본 불러오기 실패|原圖載入失敗|原圖載入失敗
+cancelOriginal 取消加载|Cancel loading|読み込みを中止|로딩 취소|取消載入|取消載入
+retryOriginal 重试原图|Retry original|元画像を再試行|원본 재시도|重試原圖|重試原圖
+unknownTotal 总量未知|Total unknown|総サイズ不明|전체 크기 알 수 없음|總量未知|總量未知
+noPreview 暂无预览图|No preview available|プレビューなし|미리보기 없음|暫無預覽圖|暫無預覽圖
+previewOnly 仍可查看预览图|Preview still available|プレビューは表示できます|미리보기는 계속 표시됨|仍可查看預覽圖|仍可查看預覽圖
+statsLoading 正在读取影调数据…|Reading tone data…|階調データ取得中…|톤 데이터 읽는 중…|正在讀取影調資料…|正在讀取影調資料…
+statsUnavailable 暂无可用的影调数据|Tone data unavailable|階調データなし|톤 데이터 없음|暫無可用影調資料|暫無可用影調資料
+toneServer 服务端预计算|Server analysis|サーバー分析|서버 분석|伺服器預計算|伺服器預先分析
+tonePreview 预览图估算|Preview estimate|プレビュー推定|미리보기 추정|預覽圖估算|預覽圖估算
+toneOriginal 原图本地分析|Local original analysis|元画像のローカル分析|원본 로컬 분석|原圖本機分析|原圖本機分析
+noExif 未读取到拍摄信息|No capture metadata|撮影情報なし|촬영 정보 없음|未讀取到拍攝資料|未讀取到拍攝資訊
+originalUnpublished 照片已不再公开或版本已更新|Photo no longer public or version changed|写真は非公開または更新されました|사진이 비공개되었거나 버전이 변경되었습니다|照片已不再公開或版本已更新|照片已不再公開或版本已更新
+Av 光圈|Aperture|絞り|조리개|光圈|光圈
+Tv 快门速度|Shutter speed|シャッター速度|셔터 속도|快門速度|快門速度
+ISO 感光度|ISO sensitivity|ISO感度|ISO 감도|感光度|感光度
+EV 曝光补偿|Exposure compensation|露出補正|노출 보정|曝光補償|曝光補償
+35mm 等效焦距|35mm equivalent|35mm換算焦点距離|35mm 환산 초점 거리|等效焦距|等效焦距
+Software 处理软件|Processing software|処理ソフトウェア|처리 소프트웨어|處理軟件|處理軟體`;
 const table = Object.fromEntries(
   labels.split('\n').map((line) => [line.split(' ')[0], line.slice(line.indexOf(' ') + 1).split('|')]),
 );

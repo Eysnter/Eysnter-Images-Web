@@ -21,14 +21,14 @@
           v-for="action in actions"
           :key="action.command"
           :disabled="disableTooltip"
-          :content="$t(action.label)"
+          :content="action.text || $t(action.label)"
           placement="top"
           :show-after="1000"
         >
           <el-button
             class="batch-floating-btn"
             :class="action.className"
-            :aria-label="$t(action.label)"
+            :aria-label="action.text || $t(action.label)"
             @click="handleAction(action.command)"
           >
             <font-awesome-icon :icon="action.icon" class="batch-floating-icon"></font-awesome-icon>
@@ -52,6 +52,8 @@ export default {
   data() {
     return {
       actions: [
+        { command: 'showGallery', text:'展示精选图片', icon:'eye', className:'copy' },
+        { command: 'hideGallery', text:'取消公开展示', icon:'eye-slash', className:'copy' },
         { command: 'copy', label: 'dashboard.copy', icon: 'copy', className: 'copy' },
         { command: 'download', label: 'dashboard.download', icon: 'download', className: 'download' },
         { command: 'move', label: 'dashboard.move', icon: 'file-export', className: 'move' },
@@ -131,6 +133,7 @@ export default {
 }
 
 .batch-floating-actions {
+  overflow-x: auto; min-width: 0;
   display: flex;
   align-items: center;
   gap: 6px;

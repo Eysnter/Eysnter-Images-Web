@@ -76,6 +76,8 @@
         </div>
       </div>
 
+      <div v-if="!loading && !folders.length && !mediaFiles.length" class="no-more" role="status">{{ $t('dashboard.currentDirEmpty') }}</div>
+
       <!-- 瀑布流图片区域 -->
       <div class="waterfall" ref="waterfall">
         <div 
@@ -142,6 +144,10 @@
         <div v-if="loading && files.length > 0" class="loading-more">
           <div class="loading-spinner-small"></div>
           <span>{{ $t('publicBrowse.loadingMore') }}</span>
+        </div>
+        <div v-else-if="loadMoreError" class="no-more" role="alert">
+          <p>{{ $t('publicBrowse.loadFailed') }}</p>
+          <button class="retry-btn" type="button" @click="retryLoadMore">{{ $t('publicBrowse.retry') }}</button>
         </div>
         <div v-else-if="!hasMore && mediaFiles.length > 0" class="no-more">
           {{ $t('publicBrowse.allLoaded') }}
@@ -319,6 +325,9 @@ export default {
       error: null,
       canRetry: true,
       hasMore: true,
+      nextStartIndex: 0,
+      listRequestVersion: 0,
+      loadMoreError: false,
       previewVisible: false,
       previewIndex: 0,
       observer: null,
@@ -686,9 +695,15 @@ export default {
       this.observeLoadTrigger();
     },
 
+    requestPublicList(url) {
+      return axios.get(url);
+    },
+
     async loadFiles() {
+      const version = ++this.listRequestVersion;
       this.loading = true;
       this.error = null;
+      this.loadMoreError = false;
       this.canRetry = true;
       
       try {
@@ -699,7 +714,8 @@ export default {
         if (this.filterType) {
           url += `&type=${this.filterType}`;
         }
-        const res = await axios.get(url);
+        const res = await this.requestPublicList(url);
+        if (version !== this.listRequestVersion) return;
         
         if (res.data.allowedDirs) {
           this.allowedDirs = res.data.allowedDirs;
@@ -719,9 +735,13 @@ export default {
         files.forEach(f => this.assignToColumn(f));
         
         this.files = [...dirs, ...files];
-        this.totalCount = res.data.totalCount || this.files.length;
-        this.hasMore = (this.currentStartIndex + this.mediaFiles.length) < this.totalCount;
+        this.nextStartIndex = this.currentStartIndex + files.length;
+        const total = res.data.totalCount;
+        this.totalCount = Number.isSafeInteger(total) && total >= 0 ? total : this.nextStartIndex;
+        this.hasMore = files.length > 0 && this.nextStartIndex < this.totalCount;
       } catch (err) {
+        if (version !== this.listRequestVersion) return;
+        this.hasMore = false;
         if (err.response?.status === 403) {
           const msg = err.response?.data?.error || '';
           if (msg.includes('disabled')) {
@@ -736,15 +756,17 @@ export default {
           this.error = this.$t('publicBrowse.loadFailed');
         }
       } finally {
-        this.loading = false;
+        if (version === this.listRequestVersion) this.loading = false;
       }
     },
 
     async loadMore() {
       if (this.loading || !this.hasMore) return;
+      const version = this.listRequestVersion;
       this.loading = true;
+      this.loadMoreError = false;
       try {
-        const start = this.currentStartIndex + this.mediaFiles.length;
+        const start = this.nextStartIndex;
         let url = `/api/public/list?dir=${encodeURIComponent(this.currentPath)}&start=${start}&count=${this.pageSize}`;
         if (this.searchKeyword) {
           url += `&search=${encodeURIComponent(this.searchKeyword)}`;
@@ -752,8 +774,11 @@ export default {
         if (this.filterType) {
           url += `&type=${this.filterType}`;
         }
-        const res = await axios.get(url);
-        const moreFiles = (res.data.files || []).map(f => ({
+        const res = await this.requestPublicList(url);
+        if (version !== this.listRequestVersion) return;
+        const pageFiles = res.data.files || [];
+        const seen = new Set(this.mediaFiles.map(file => file.name));
+        const moreFiles = pageFiles.filter(file => !seen.has(file.name) && seen.add(file.name)).map(f => ({
           name: f.name,
           isFolder: false,
           metadata: f.metadata,
@@ -762,27 +787,43 @@ export default {
         
         moreFiles.forEach(f => this.assignToColumn(f));
         this.files.push(...moreFiles);
-        this.hasMore = (this.currentStartIndex + this.mediaFiles.length) < this.totalCount;
+        this.nextStartIndex = start + pageFiles.length;
+        const total = res.data.totalCount;
+        if (Number.isSafeInteger(total) && total >= 0) this.totalCount = total;
+        if (!pageFiles.length) this.totalCount = Math.min(this.totalCount, start);
+        // Stop on empty or duplicate pages even if an older server overstates total.
+        this.hasMore = moreFiles.length > 0 && this.nextStartIndex < this.totalCount;
       } catch (err) {
+        if (version !== this.listRequestVersion) return;
         console.error('加载更多失败', err);
+        this.hasMore = false;
+        this.loadMoreError = true;
       } finally {
-        this.loading = false;
+        if (version === this.listRequestVersion) this.loading = false;
       }
     },
 
+    retryLoadMore() {
+      this.hasMore = true;
+      return this.loadMore();
+    },
+
+    encodeBrowsePath(path) {
+      return String(path || '').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    },
+
     enterFolder(folderPath) {
-      const newPath = folderPath.replace(/\/+$/, '');
-      this.$router.push(`/browse/${newPath}`);
+      this.$router.push(`/browse/${this.encodeBrowsePath(folderPath)}`);
     },
 
     goToRoot() {
-      this.$router.push(`/browse/${this.rootDir}`);
+      this.$router.push(`/browse/${this.encodeBrowsePath(this.rootDir)}`);
     },
 
     goToPath(index) {
       const parts = this.pathParts.slice(0, index + 1);
       const newPath = this.rootDir + (parts.length ? '/' + parts.join('/') : '');
-      this.$router.push(`/browse/${newPath}`);
+      this.$router.push(`/browse/${this.encodeBrowsePath(newPath)}`);
     },
 
     getFolderName(path) {
@@ -790,7 +831,7 @@ export default {
     },
 
     getFileUrl(name) {
-      return `${window.location.origin}/file/${encodeURI(name)}`;
+      return `${window.location.origin}/file/${this.encodeBrowsePath(name)}`;
     },
 
     isImage: isImageFile,

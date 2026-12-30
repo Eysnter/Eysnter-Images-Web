@@ -537,7 +537,7 @@ export default {
       loading: false,
       rebuilding: false,
       dupScanLoading: false,
-      dupScanSupported: true,
+      dupScanSupported: false,
       dupScanVisible: false,
       dupScanReport: null,
       dupScanDeletingId: null,
@@ -922,18 +922,15 @@ export default {
   },
   methods: {
     async checkScanCapability() {
-        // 与后端统一部署判定:仅 501(或 supported:false)判定为不支持;
-        // 网络错/401/旧后端 404 等其余失败不锁定入口(POST 的 501 分支仍会兜底)
+        this.dupScanSupported = false;
         try {
             const resp = await fetchWithAuth('/api/manage/dedup/scan', { method: 'GET' });
-            if (resp.status === 501) {
-                this.dupScanSupported = false;
-            } else if (resp.ok) {
+            if (resp.ok) {
                 const body = await resp.json();
-                this.dupScanSupported = body.supported === true;
+                this.dupScanSupported = body?.supported === true;
             }
-        } catch (e) {
-            // 探测失败不改状态,保留默认可用;真实扫描失败另有错误链
+        } catch {
+            // Absent routes may return SPA HTML; do not enable an unverified capability.
         }
     },
     async scanDuplicates() {
@@ -942,7 +939,7 @@ export default {
         try {
             const response = await fetchWithAuth('/api/manage/dedup/scan', { method: 'POST' });
             const body = await response.json().catch(() => ({}));
-            if (response.status === 501) {
+            if ([404, 501].includes(response.status)) {
                 this.dupScanSupported = false;
                 this.$message.warning(this.$t('sysStatus.dupScanUnsupported'));
                 return;

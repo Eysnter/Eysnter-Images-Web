@@ -146,7 +146,10 @@ describe('duplicate scan interactions', () => {
         const unknownBackend = context();
         fetchWithAuth.mockResolvedValue(jsonResponse({ error: 'not found' }, 404));
         await unknownBackend.checkScanCapability();
-        expect(unknownBackend.dupScanSupported).toBe(true);
+        expect(unknownBackend.dupScanSupported).toBe(false);
+        fetchWithAuth.mockResolvedValue(new Response('<html>SPA</html>', { status: 200, headers: { 'Content-Type':'text/html' } }));
+        await unknownBackend.checkScanCapability();
+        expect(unknownBackend.dupScanSupported).toBe(false);
     });
 
     it('downgrades the entry to unsupported when a POST comes back 501', async () => {

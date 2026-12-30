@@ -97,7 +97,7 @@
 
             <FloatingSaveButton :show="!loading && !providerDialogVisible && !modelDialogVisible" :loading="saving" :dirty="hasUnsavedChanges" @click="save" />
         </div>
-        <el-alert v-else-if="loadError" :title="loadError" type="error" :closable="false" />
+        <el-alert v-else-if="loadError" :title="loadError" :type="unsupported ? 'warning' : 'error'" :closable="false" />
         <el-dialog v-model="providerDialogVisible" :title="$t(editingProvider ? 'sysAI.editProvider' : 'sysAI.addProvider')" width="min(600px, 90vw)" class="ai-dialog" destroy-on-close @closed="providerDraft = null">
             <el-form v-if="providerDraft" ref="providerForm" :model="providerDraft" :rules="providerRules" label-position="top" class="editor-form">
                 <el-form-item :label="$t('sysAI.name')" prop="name"><el-input v-model="providerDraft.name" maxlength="200" /></el-form-item>
@@ -145,7 +145,7 @@ const newId = prefix => prefix + (globalThis.crypto?.randomUUID?.().replace(/-/g
 export default {
     mixins: [unsavedSettings],
     name: 'SysCogAI', components: { FloatingSaveButton },
-    data() { return { settings: null, loading: true, saving: false, testing: '', loadError: '', prompt: '', defaultPrompt: '', vocabulary: '', canStoreCredentials: false, providerDialogVisible: false, modelDialogVisible: false, providerDraft: null, modelDraft: null, editingProvider: false, editingModel: false }; },
+    data() { return { settings: null, loading: true, saving: false, testing: '', loadError: '', unsupported: false, prompt: '', defaultPrompt: '', vocabulary: '', canStoreCredentials: false, providerDialogVisible: false, modelDialogVisible: false, providerDraft: null, modelDraft: null, editingProvider: false, editingModel: false }; },
     computed: {
         editableSettings() { return this.settings ? this.payload() : null; },
         tagging() { return this.settings.capabilities['image.tags']; },
@@ -179,7 +179,10 @@ export default {
     },
     async mounted() {
         try { this.setConfig(await apiJSON('/api/manage/sysConfig/ai')); }
-        catch (error) { this.loadError = this.errorText(error); }
+        catch (error) {
+            this.unsupported = [404, 501].includes(error?.details?.status) || (error?.code === 'INVALID_RESPONSE' && error?.details?.status === 200);
+            this.loadError = this.unsupported ? this.$t('sysAI.backendUnavailable') : this.errorText(error);
+        }
         finally { this.loading = false; }
     },
     methods: {

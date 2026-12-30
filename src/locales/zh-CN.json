@@ -554,7 +554,7 @@
     "dupScan": "重复内容扫描",
     "dupScanScanning": "扫描中...",
     "dupScanTooltip": "扫描已索引文件，按内容查找重复项",
-    "dupScanUnsupportedTooltip": "仅 Docker / Node.js 服务端部署支持，当前环境不可用",
+    "dupScanUnsupportedTooltip": "当前部署没有可用的重复内容扫描接口",
     "dupScanReportTitle": "重复内容扫描报告",
     "dupScanSummary": "共扫描 {scanned} 个文件，重复分组 {groups} 个，冗余副本 {redundant} 个",
     "dupScanReadErrors": "，读取失败 {count} 个",
@@ -578,7 +578,7 @@
     "dupScanChannel": "渠道",
     "dupScanCount": "（{count} 份）",
     "dupScanFailed": "重复内容扫描失败",
-    "dupScanUnsupported": "重复内容扫描仅支持 Docker / Node.js 服务端部署，Workers / Pages 暂不支持",
+    "dupScanUnsupported": "重复内容扫描接口尚未启用，不能执行扫描",
     "dupScanIncomplete": "扫描未完成，结果仅覆盖已扫描文件。",
     "dupScanChunkErrors": "{count} 个索引读取异常。",
     "dupScanRecordErrors": "{count} 条记录读取失败。",
@@ -936,6 +936,7 @@
     "refreshPage": "刷新页面"
   },
   "sysAI": {
+    "backendUnavailable": "当前部署没有可用的智能设置接口，尚不能配置或运行 AI 标签功能。",
     "edit": "编辑",
     "editProvider": "编辑供应商",
     "editModel": "编辑模型",

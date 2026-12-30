@@ -211,7 +211,7 @@ class FileManager {
     async refreshFileList(dir, search = '', includeTags = '', excludeTags = '', filters = {}, recursive = false) {
         search = search.trim();
         try {
-            let url = `/api/manage/list?count=60&dir=${dir}&search=${encodeURIComponent(search)}`;
+            let url = `/api/manage/list?count=60&dir=${encodeURIComponent(dir)}&search=${encodeURIComponent(search)}`;
             if (recursive) url += '&recursive=true';
             if (includeTags) {
                 url += `&includeTags=${encodeURIComponent(includeTags)}`;
@@ -225,7 +225,10 @@ class FileManager {
             const response = await fetchWithAuth(url, {
                 method: 'GET',
             });
+            if (!response.ok) throw new Error(`List request failed: ${response.status}`);
             const newFileList = await response.json();
+            if (!Array.isArray(newFileList.files)) throw new Error('Invalid file list');
+            delete newFileList.paginationExhausted;
             if (!newFileList.isIndexedResponse) {
                 ElMessage.warning(i18n.global.t('dashboard.indexingWarning'));
             }
@@ -244,7 +247,7 @@ class FileManager {
             const fileList = this.getMutableFileList();
             const start = fileList.files.length;
 
-            let url = `/api/manage/list?dir=${dir}&start=${start}&count=${count}&search=${encodeURIComponent(search)}`;
+            let url = `/api/manage/list?dir=${encodeURIComponent(dir)}&start=${start}&count=${count}&search=${encodeURIComponent(search)}`;
             if (recursive) url += '&recursive=true';
             if (includeTags) {
                 url += `&includeTags=${encodeURIComponent(includeTags)}`;
@@ -259,12 +262,23 @@ class FileManager {
                 method: 'GET',
             });
            
+            if (!response.ok) throw new Error(`List request failed: ${response.status}`);
             const moreFiles = await response.json();
-            fileList.files.push(...moreFiles.files);
-            return this.updateFileListCache(fileList).cacheUpdated;
+            if (!Array.isArray(moreFiles.files)) throw new Error('Invalid file list');
+            if (this.getMutableFileList() !== fileList) return false;
+            const known = new Set(fileList.files.map(file => file.name));
+            const unique = moreFiles.files.filter(file => {
+                if (known.has(file.name)) return false;
+                known.add(file.name);
+                return true;
+            });
+            const merged = { ...fileList, ...moreFiles, files: [...fileList.files, ...unique] };
+            if (unique.length === 0) merged.paginationExhausted = true;
+            else delete merged.paginationExhausted;
+            return this.updateFileListCache(merged).cacheUpdated;
         } catch (error) {
             console.error('Error loading more files:', error);
-            return { files: [], directories: [] };
+            return false;
         }
     }
 }

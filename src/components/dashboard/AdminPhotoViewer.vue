@@ -7,6 +7,7 @@
     :t="t"
     :favorite="favorites.includes(photo.key)"
     :formats="formats"
+    admin
     @open="photo = $event"
     @edit="edit"
     @favorite="favorite"
